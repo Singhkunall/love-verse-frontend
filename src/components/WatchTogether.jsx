@@ -1393,7 +1393,7 @@ function WatchTogether({ user, roomId, socket }) {
   };
 
   return (
-    <div className={`mx-auto w-full space-y-4 pb-20 animate-in fade-in duration-500 px-1 md:px-6 transition-all ${isTheaterMode ? 'max-w-none' : 'max-w-7xl'}`}>
+    <div className={`mx-auto w-full space-y-4 pb-20 px-1 md:px-6 ${isTheaterMode ? 'max-w-none' : 'max-w-7xl'}`}>
 
       {/* Global CSS for PIP Camera Video Tags & Floating Reaction Animations */}
       <style>{`
@@ -1406,6 +1406,7 @@ function WatchTogether({ user, roomId, socket }) {
         }
 
         body.cinema-fullscreen-active nav,
+        body.cinema-fullscreen-active aside,
         body.cinema-fullscreen-active .bottom-nav,
         body.cinema-fullscreen-active header,
         body.cinema-fullscreen-active footer,
@@ -1560,11 +1561,11 @@ function WatchTogether({ user, roomId, socket }) {
             {/* Video Player Container */}
             <div
               ref={youtubeContainerRef}
-              className={`relative rounded-3xl overflow-hidden shadow-2xl bg-black border border-gray-800 transition-all ${
+              className={
                 isCinemaFullscreen
-                  ? 'fixed inset-0 z-[9999999] w-screen h-screen rounded-none border-none'
-                  : (isTheaterMode ? 'h-[75vh] md:h-[85vh]' : 'h-[45vh] min-h-[250px] md:h-[60vh]')
-              }`}
+                  ? 'fixed inset-0 z-[9999999] w-screen h-screen bg-black overflow-hidden'
+                  : `relative rounded-3xl overflow-hidden shadow-2xl bg-black border border-gray-800 transition-all ${isTheaterMode ? 'h-[75vh] md:h-[85vh]' : 'h-[45vh] min-h-[250px] md:h-[60vh]'}`
+              }
               style={getFullscreenContainerStyle()}
             >
               {renderFullscreenTopBar()}
@@ -1675,11 +1676,11 @@ function WatchTogether({ user, roomId, socket }) {
             {/* Screen Video Container */}
             <div
               ref={cinemaContainerRef}
-              className={`relative rounded-3xl overflow-hidden shadow-2xl bg-black border border-gray-800 transition-all ${
+              className={
                 isCinemaFullscreen
-                  ? 'fixed inset-0 z-[9999999] w-screen h-screen rounded-none border-none'
-                  : 'h-[45vh] min-h-[260px] md:h-[60vh]'
-              }`}
+                  ? 'fixed inset-0 z-[9999999] w-screen h-screen bg-black overflow-hidden'
+                  : 'relative rounded-3xl overflow-hidden shadow-2xl bg-black border border-gray-800 transition-all h-[45vh] min-h-[260px] md:h-[60vh]'
+              }
               style={getFullscreenContainerStyle()}
             >
               {renderFullscreenTopBar()}
@@ -1754,11 +1755,11 @@ function WatchTogether({ user, roomId, socket }) {
               </div>
             )}
             <div
-              className={`relative rounded-3xl overflow-hidden shadow-2xl bg-black border border-gray-800 transition-all ${
+              className={
                 isCinemaFullscreen
-                  ? 'fixed inset-0 z-[9999999] w-screen h-screen rounded-none border-none'
-                  : (isTheaterMode ? 'h-[75vh] md:h-[85vh]' : 'h-[45vh] min-h-[250px] md:h-[60vh]')
-              }`}
+                  ? 'fixed inset-0 z-[9999999] w-screen h-screen bg-black overflow-hidden'
+                  : `relative rounded-3xl overflow-hidden shadow-2xl bg-black border border-gray-800 transition-all ${isTheaterMode ? 'h-[75vh] md:h-[85vh]' : 'h-[45vh] min-h-[250px] md:h-[60vh]'}`
+              }
               style={getFullscreenContainerStyle()}
             >
               {renderFullscreenTopBar()}
