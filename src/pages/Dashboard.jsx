@@ -1428,9 +1428,9 @@ function Dashboard() {
             roomId={roomId}
           />
         </div>
-        {activeTab === 'watch_together' && (
+        <div className={activeTab === 'watch_together' ? '' : 'hidden'}>
           <WatchTogether user={user} roomId={roomId} socket={socket} />
-        )}
+        </div>
         {activeTab === 'universe' && (
           <UniverseMap user={user} roomId={roomId} socket={socket} />
         )}

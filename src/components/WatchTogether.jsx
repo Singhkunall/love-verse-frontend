@@ -94,12 +94,24 @@ function WatchTogether({ user, roomId, socket }) {
   const gateThresholdRef = useRef(14);
   const isPttPressedRef = useRef(false);
   const isCinemaFullscreenRef = useRef(false);
+  const isAudioDuckingRef = useRef(true);
+  const isRemoteSyncRef = useRef(false);
+  const ytCurrentTimeRef = useRef(0);
+  const activeTabRef = useRef('youtube');
 
   useEffect(() => { voiceModeRef.current = voiceMode; }, [voiceMode]);
   useEffect(() => { isVoiceMicMutedRef.current = isVoiceMicMuted; }, [isVoiceMicMuted]);
   useEffect(() => { gateThresholdRef.current = gateThreshold; }, [gateThreshold]);
   useEffect(() => { isPttPressedRef.current = isPttPressed; }, [isPttPressed]);
   useEffect(() => { isCinemaFullscreenRef.current = isCinemaFullscreen; }, [isCinemaFullscreen]);
+  useEffect(() => {
+    isAudioDuckingRef.current = isAudioDucking;
+    if (!isAudioDucking) {
+      if (screenVideoRef.current) screenVideoRef.current.volume = 1.0;
+      if (videoRef.current) videoRef.current.volume = 1.0;
+    }
+  }, [isAudioDucking]);
+  useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
 
   // Orientation & Drag Refs
   const preferredOrientationRef = useRef('landscape');
@@ -181,10 +193,8 @@ function WatchTogether({ user, roomId, socket }) {
   const partnerId = user?.partnerId ? (user.partnerId._id || user.partnerId || '')?.toString() : '';
 
   // Helper to resolve current active camera DOM IDs
-  const getCameraDOMIds = (isFull = isCinemaFullscreenRef.current) => {
-    return isFull
-      ? { remoteId: 'watch-remote-video-fs', localId: 'watch-local-video-fs' }
-      : { remoteId: 'watch-remote-video', localId: 'watch-local-video' };
+  const getCameraDOMIds = () => {
+    return { remoteId: 'watch-remote-video', localId: 'watch-local-video' };
   };
 
   // Safe track playback helper with 5-attempt retry logic for mobile DOM rendering (Problem 3 Fix)
@@ -519,43 +529,33 @@ function WatchTogether({ user, roomId, socket }) {
     return 'landscape'; // Default for YouTube 16:9
   };
 
-  // Fullscreen Helper with Orientation Decision and iOS Support
+  // Fullscreen Helper with Orientation Decision (single-container, no duplicate player)
   const handleFullscreenCinema = () => {
     preferredOrientationRef.current = getPreferredOrientation();
-    const vid = screenVideoRef.current || videoRef.current;
+    setIsCinemaFullscreen(prev => {
+      const next = !prev;
+      playActiveCameraTracks(next);
+      return next;
+    });
+  };
 
-    // 1. Try native webkitEnterFullscreen for iOS Safari
-    if (vid && typeof vid.webkitEnterFullscreen === 'function') {
-      try {
-        vid.webkitEnterFullscreen();
-        return;
-      } catch (e) {
-        console.warn("webkitEnterFullscreen fallback:", e);
-      }
+  const getFullscreenContainerStyle = () => {
+    if (!isCinemaFullscreen) return { backgroundColor: '#000000' };
+    if (forceCssLandscape) {
+      return {
+        width: '100vh',
+        height: '100vw',
+        transform: 'rotate(90deg)',
+        transformOrigin: 'center center',
+        position: 'fixed',
+        top: '50%',
+        left: '50%',
+        marginTop: '-50vw',
+        marginLeft: '-50vh',
+        backgroundColor: '#000000'
+      };
     }
-
-    // 2. HTML5 requestFullscreen
-    const container = (activeTab === 'youtube' ? youtubeContainerRef.current : cinemaContainerRef.current) || vid;
-    if (container) {
-      if (!document.fullscreenElement && !document.webkitFullscreenElement) {
-        if (container.requestFullscreen) {
-          container.requestFullscreen().catch(() => setIsCinemaFullscreen(prev => !prev));
-        } else if (container.webkitRequestFullscreen) {
-          container.webkitRequestFullscreen();
-        } else {
-          setIsCinemaFullscreen(prev => !prev);
-        }
-      } else {
-        if (document.exitFullscreen) {
-          document.exitFullscreen();
-        } else if (document.webkitExitFullscreen) {
-          document.webkitExitFullscreen();
-        }
-        setIsCinemaFullscreen(false);
-      }
-    } else {
-      setIsCinemaFullscreen(prev => !prev);
-    }
+    return { backgroundColor: '#000000' };
   };
 
   // Problem 1 & Round 3 Section 3.1 Fix: Single-return cleanup to prevent stuck landscape/unscrollable body
@@ -608,6 +608,60 @@ function WatchTogether({ user, roomId, socket }) {
     };
   }, [isCinemaFullscreen]);
 
+  // YouTube IFrame postMessage command helper
+  const sendYouTubeCommand = (func, args = []) => {
+    try {
+      const win = iframeRef.current?.contentWindow;
+      if (win) {
+        win.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+      }
+    } catch (e) {}
+  };
+
+  // Mark remote sync briefly so local player events don't echo back to partner
+  const markRemoteSync = () => {
+    isRemoteSyncRef.current = true;
+    setTimeout(() => {
+      isRemoteSyncRef.current = false;
+    }, 650);
+  };
+
+  // Listen to YouTube IFrame player state & time updates via postMessage
+  useEffect(() => {
+    if (activeTab !== 'youtube') return;
+
+    const handleYTMessage = (event) => {
+      if (!event.origin || (!event.origin.includes('youtube') && !event.origin.includes('youtube-nocookie'))) return;
+      let data = event.data;
+      if (typeof data === 'string') {
+        try { data = JSON.parse(data); } catch (e) { return; }
+      }
+      if (!data) return;
+
+      if (data.event === 'infoDelivery' && data.info) {
+        if (typeof data.info.currentTime === 'number') {
+          const prevTime = ytCurrentTimeRef.current;
+          const newTime = data.info.currentTime;
+          ytCurrentTimeRef.current = newTime;
+          // Detect manual seek (> 2.5s jump)
+          if (!isRemoteSyncRef.current && Math.abs(newTime - prevTime) > 2.5 && socket) {
+            socket.emit("seek_video", { roomId, type: 'youtube', currentTime: newTime });
+          }
+        }
+        if (typeof data.info.playerState === 'number' && !isRemoteSyncRef.current && socket) {
+          if (data.info.playerState === 1) {
+            socket.emit("play_video", { roomId, type: 'youtube', currentTime: ytCurrentTimeRef.current });
+          } else if (data.info.playerState === 2) {
+            socket.emit("pause_video", { roomId, type: 'youtube', currentTime: ytCurrentTimeRef.current });
+          }
+        }
+      }
+    };
+
+    window.addEventListener('message', handleYTMessage);
+    return () => window.removeEventListener('message', handleYTMessage);
+  }, [activeTab, socket, roomId]);
+
   // Socket event listeners for stream signaling & reactions & chat
   useEffect(() => {
     if (!socket) return;
@@ -624,6 +678,44 @@ function WatchTogether({ user, roomId, socket }) {
         setVideoId(id);
       }
       toast(`${data.userName || 'Partner'} loaded a new stream/movie! 🍿`, { icon: '🎬' });
+    };
+
+    const handleVideoPlayed = (data) => {
+      markRemoteSync();
+      if (data?.type === 'direct' || activeTabRef.current === 'direct') {
+        const vid = videoRef.current;
+        if (vid) {
+          if (typeof data?.currentTime === 'number' && Math.abs(vid.currentTime - data.currentTime) > 1.2) {
+            vid.currentTime = data.currentTime;
+          }
+          vid.play().catch(() => setAutoplayBlocked(true));
+        }
+      } else {
+        if (typeof data?.currentTime === 'number' && Math.abs(ytCurrentTimeRef.current - data.currentTime) > 2.0) {
+          sendYouTubeCommand('seekTo', [data.currentTime, true]);
+        }
+        sendYouTubeCommand('playVideo');
+      }
+    };
+
+    const handleVideoPaused = (data) => {
+      markRemoteSync();
+      if (data?.type === 'direct' || activeTabRef.current === 'direct') {
+        videoRef.current?.pause();
+      } else {
+        sendYouTubeCommand('pauseVideo');
+      }
+    };
+
+    const handleVideoSeeked = (data) => {
+      if (typeof data?.currentTime !== 'number') return;
+      markRemoteSync();
+      if (data?.type === 'direct' || activeTabRef.current === 'direct') {
+        if (videoRef.current) videoRef.current.currentTime = data.currentTime;
+      } else {
+        ytCurrentTimeRef.current = data.currentTime;
+        sendYouTubeCommand('seekTo', [data.currentTime, true]);
+      }
     };
 
     const handleCinemaStarted = (data) => {
@@ -680,7 +772,7 @@ function WatchTogether({ user, roomId, socket }) {
       }, 3000);
     };
 
-    const handleReceiveMessage = (msg) => {
+    const handleReceiveCinemaMessage = (msg) => {
       setCinemaMessages(prev => [...prev, msg]);
       if (msg.sender !== userId && document.hidden) {
         mobileService.sendNotification(
@@ -695,19 +787,25 @@ function WatchTogether({ user, roomId, socket }) {
     };
 
     socket.on("video_changed", handleVideoChanged);
+    socket.on("video_played", handleVideoPlayed);
+    socket.on("video_paused", handleVideoPaused);
+    socket.on("video_seeked", handleVideoSeeked);
     socket.on("cinema_stream_started", handleCinemaStarted);
     socket.on("cinema_stream_requested", handleCinemaRequested);
     socket.on("cinema_stream_ended", handleCinemaEnded);
     socket.on("receive_cinema_reaction", handleCinemaReaction);
-    socket.on("receive_message", handleReceiveMessage);
+    socket.on("receive_cinema_message", handleReceiveCinemaMessage);
 
     return () => {
       socket.off("video_changed", handleVideoChanged);
+      socket.off("video_played", handleVideoPlayed);
+      socket.off("video_paused", handleVideoPaused);
+      socket.off("video_seeked", handleVideoSeeked);
       socket.off("cinema_stream_started", handleCinemaStarted);
       socket.off("cinema_stream_requested", handleCinemaRequested);
       socket.off("cinema_stream_ended", handleCinemaEnded);
       socket.off("receive_cinema_reaction", handleCinemaReaction);
-      socket.off("receive_message", handleReceiveMessage);
+      socket.off("receive_cinema_message", handleReceiveCinemaMessage);
     };
   }, [socket, roomId, isSharingScreen, userId]);
 
@@ -751,7 +849,7 @@ function WatchTogether({ user, roomId, socket }) {
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
 
-    socket.emit("send_message", msgData);
+    socket.emit("send_cinema_message", msgData);
     setCinemaMessages(prev => [...prev, msgData]);
     setChatInput('');
 
@@ -908,7 +1006,7 @@ function WatchTogether({ user, roomId, socket }) {
         client.on("volume-indicator", (volumes) => {
           const partnerSpeaking = volumes.some(v => v.uid !== uid && v.level > 12);
           setIsPartnerSpeaking(partnerSpeaking);
-          if (isAudioDucking) {
+          if (isAudioDuckingRef.current) {
             if (screenVideoRef.current) screenVideoRef.current.volume = partnerSpeaking ? 0.25 : 1.0;
             if (videoRef.current) videoRef.current.volume = partnerSpeaking ? 0.25 : 1.0;
           }
@@ -1264,124 +1362,33 @@ function WatchTogether({ user, roomId, socket }) {
     </div>
   );
 
-  // Shared Fullscreen Portal Overlay Component (attaches directly to document.body)
-  const renderFullscreenPortal = () => {
+  // Shared Fullscreen Top Glass Control Bar (rendered inside the active player container)
+  const renderFullscreenTopBar = () => {
     if (!isCinemaFullscreen) return null;
-
-    return ReactDOM.createPortal(
-      <div
-        className="fixed inset-0 z-[9999999] bg-black flex flex-col items-center justify-center overflow-hidden m-0 p-0 pointer-events-auto select-none transition-all duration-300"
-        style={
-          forceCssLandscape
-            ? {
-                width: '100vh',
-                height: '100vw',
-                transform: 'rotate(90deg)',
-                transformOrigin: 'center center',
-                position: 'fixed',
-                top: '50%',
-                left: '50%',
-                marginTop: '-50vw',
-                marginLeft: '-50vh',
-                backgroundColor: '#000000'
-              }
-            : { backgroundColor: '#000000' }
-        }
-      >
-        {/* Sleek Top Glass Control Bar */}
-        <div className="absolute top-4 left-4 right-4 z-50 flex items-center justify-between bg-black/75 backdrop-blur-xl border border-white/20 px-4 py-2.5 rounded-full text-white shadow-2xl pointer-events-auto">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-green-500 animate-ping" />
-            <span className="text-xs font-black truncate text-white">
-              {isSharingScreen ? 'Virtual Cinema Stream Live! 📽️' : isReceivingStream ? `${streamerName || 'Partner'}'s Stream Live! 🍿` : 'Watch Together Fullscreen 🍿'}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIsTranslucentChatOpen(!isTranslucentChatOpen)}
-              className="p-2 bg-white/10 hover:bg-white/20 rounded-full transition-all text-rose-300 flex items-center justify-center"
-              title="Toggle Movie Chat"
-            >
-              <MessageSquare size={16} />
-            </button>
-            <button
-              onClick={handleFullscreenCinema}
-              className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-full font-black text-xs transition-all flex items-center gap-1 shadow-md"
-            >
-              <X size={14} /> Exit Fullscreen
-            </button>
-          </div>
+    return (
+      <div className="absolute top-4 left-4 right-4 z-50 flex items-center justify-between bg-black/75 backdrop-blur-xl border border-white/20 px-4 py-2.5 rounded-full text-white shadow-2xl pointer-events-auto">
+        <div className="flex items-center gap-2">
+          <span className="w-2.5 h-2.5 rounded-full bg-green-500 animate-ping" />
+          <span className="text-xs font-black truncate text-white">
+            {isSharingScreen ? 'Virtual Cinema Stream Live! 📽️' : isReceivingStream ? `${streamerName || 'Partner'}'s Stream Live! 🍿` : 'Watch Together Fullscreen 🍿'}
+          </span>
         </div>
-
-        {/* ACTIVE STREAM VIDEO TAG */}
-        {activeTab === 'screen_share' ? (
-          <video
-            ref={setScreenVideoRef}
-            autoPlay
-            playsInline
-            webkit-playsinline="true"
-            x5-playsinline="true"
-            controls={isSharingScreen || isReceivingStream}
-            muted={isSharingScreen}
-            className="w-full h-full object-contain bg-black"
-            style={{ backgroundColor: '#000000' }}
-          />
-        ) : activeTab === 'direct' ? (
-          <video
-            ref={videoRef}
-            src={directMovieUrl}
-            controls
-            playsInline
-            webkit-playsinline="true"
-            className="w-full h-full object-contain bg-black"
-            style={{ backgroundColor: '#000000' }}
-          />
-        ) : (
-          <iframe
-            src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&enablejsapi=1&rel=0&playsinline=1`}
-            title="Watch Together Fullscreen Video Player"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            allowFullScreen
-            className="w-full h-full border-none"
-          />
-        )}
-
-        {/* Autoplay Blocked Tap-to-Play Overlay */}
-        {autoplayBlocked && (
+        <div className="flex items-center gap-2">
           <button
-            onClick={() => {
-              const vid = screenVideoRef.current || videoRef.current;
-              if (vid) {
-                vid.play().then(() => setAutoplayBlocked(false)).catch(() => {});
-              }
-            }}
-            className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/80 text-white p-4 space-y-3 cursor-pointer"
+            onClick={() => setIsTranslucentChatOpen(!isTranslucentChatOpen)}
+            className="p-2 bg-white/10 hover:bg-white/20 rounded-full transition-all text-rose-300 flex items-center justify-center"
+            title="Toggle Movie Chat"
           >
-            <div className="w-16 h-16 bg-rose-500 rounded-full flex items-center justify-center shadow-lg animate-bounce">
-              <Play size={32} className="ml-1 fill-white" />
-            </div>
-            <p className="text-sm font-black">Tap to Resume Movie Playback 🍿</p>
+            <MessageSquare size={16} />
           </button>
-        )}
-
-        {renderPipCameraOverlay('-fs')}
-        {renderTranslucentChatOverlay()}
-        {renderReactionFab()}
-
-        {/* Floating Emojis Animation Container */}
-        <div className="absolute inset-0 pointer-events-none overflow-hidden z-40">
-          {floatingReactions.map((item) => (
-            <div
-              key={item.id}
-              style={{ left: `${item.leftPos || 50}%` }}
-              className="absolute bottom-10 text-4xl floating-emoji-item drop-shadow-lg"
-            >
-              {item.emoji}
-            </div>
-          ))}
+          <button
+            onClick={handleFullscreenCinema}
+            className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-full font-black text-xs transition-all flex items-center gap-1 shadow-md"
+          >
+            <X size={14} /> Exit Fullscreen
+          </button>
         </div>
-      </div>,
-      document.body
+      </div>
     );
   };
 
@@ -1405,6 +1412,10 @@ function WatchTogether({ user, roomId, socket }) {
         body.cinema-fullscreen-active [class*="bottom-nav"],
         body.cinema-fullscreen-active [class*="BottomNav"] {
           display: none !important;
+        }
+
+        .floating-emoji-item {
+          animation: floatUpEmoji 3s ease-out forwards;
         }
 
         @keyframes floatUpEmoji {
@@ -1515,16 +1526,35 @@ function WatchTogether({ user, roomId, socket }) {
         {/* TAB 1: YOUTUBE PLAYER */}
         {activeTab === 'youtube' && (
           <div className="space-y-3">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              {PRESET_VIDEOS.map((preset, idx) => (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {PRESET_VIDEOS.map((preset, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => handleSelectPreset(preset)}
+                    className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/60 rounded-full font-bold text-xs whitespace-nowrap shrink-0 transition-all shadow-sm"
+                  >
+                    {preset.name}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
-                  key={idx}
-                  onClick={() => handleSelectPreset(preset)}
-                  className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/60 rounded-full font-bold text-xs whitespace-nowrap shrink-0 transition-all shadow-sm"
+                  onClick={() => setIsTheaterMode(prev => !prev)}
+                  className={`px-2.5 py-1.5 rounded-xl font-bold text-xs transition-all border ${isTheaterMode ? 'bg-rose-500 text-white border-rose-500' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
+                  title="Toggle Theater Mode"
                 >
-                  {preset.name}
+                  🎭
                 </button>
-              ))}
+                <button
+                  onClick={handleFullscreenCinema}
+                  className="px-3 py-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-black text-xs transition-all flex items-center gap-1 shadow-sm"
+                  title="Watch Together Fullscreen (with Camera & Chat)"
+                >
+                  <Maximize2 size={13} />
+                  <span className="hidden sm:inline">Fullscreen</span>
+                </button>
+              </div>
             </div>
 
             {/* Video Player Container */}
@@ -1532,14 +1562,20 @@ function WatchTogether({ user, roomId, socket }) {
               ref={youtubeContainerRef}
               className={`relative rounded-3xl overflow-hidden shadow-2xl bg-black border border-gray-800 transition-all ${
                 isCinemaFullscreen
-                  ? 'fixed inset-0 z-[99999] w-screen h-screen rounded-none border-none'
+                  ? 'fixed inset-0 z-[9999999] w-screen h-screen rounded-none border-none'
                   : (isTheaterMode ? 'h-[75vh] md:h-[85vh]' : 'h-[45vh] min-h-[250px] md:h-[60vh]')
               }`}
-              style={{ backgroundColor: '#000000' }}
+              style={getFullscreenContainerStyle()}
             >
+              {renderFullscreenTopBar()}
               <iframe
                 ref={iframeRef}
-                src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&enablejsapi=1&rel=0&playsinline=1`}
+                onLoad={() => {
+                  try {
+                    iframeRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), '*');
+                  } catch (e) {}
+                }}
+                src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=0&enablejsapi=1&rel=0&playsinline=1`}
                 title="Watch Together Video Player"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowFullScreen
@@ -1583,6 +1619,16 @@ function WatchTogether({ user, roomId, socket }) {
               <div className="flex items-center gap-1.5">
                 {(isSharingScreen || isReceivingStream) && (
                   <>
+                    {isReceivingStream && (
+                      <button
+                        onClick={toggleMuteCinema}
+                        className="p-2 bg-white/10 hover:bg-white/20 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1"
+                        title={isMuted ? "Unmute Stream" : "Mute Stream"}
+                      >
+                        {isMuted ? <VolumeX size={14} className="text-rose-400" /> : <Volume2 size={14} className="text-emerald-400" />}
+                      </button>
+                    )}
+
                     <button
                       onClick={() => setIsTranslucentChatOpen(!isTranslucentChatOpen)}
                       className="p-2 bg-white/10 hover:bg-white/20 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1"
@@ -1631,11 +1677,12 @@ function WatchTogether({ user, roomId, socket }) {
               ref={cinemaContainerRef}
               className={`relative rounded-3xl overflow-hidden shadow-2xl bg-black border border-gray-800 transition-all ${
                 isCinemaFullscreen
-                  ? 'fixed inset-0 z-[99999] w-screen h-screen rounded-none border-none'
+                  ? 'fixed inset-0 z-[9999999] w-screen h-screen rounded-none border-none'
                   : 'h-[45vh] min-h-[260px] md:h-[60vh]'
               }`}
-              style={{ backgroundColor: '#000000' }}
+              style={getFullscreenContainerStyle()}
             >
+              {renderFullscreenTopBar()}
               <video
                 ref={setScreenVideoRef}
                 autoPlay
@@ -1689,14 +1736,32 @@ function WatchTogether({ user, roomId, socket }) {
         {/* TAB 3: DIRECT MP4 / VIDEO PLAYER */}
         {activeTab === 'direct' && (
           <div className="space-y-3">
+            {directMovieUrl && (
+              <div className="flex items-center justify-end gap-1.5">
+                <button
+                  onClick={() => setIsTheaterMode(prev => !prev)}
+                  className={`px-2.5 py-1.5 rounded-xl font-bold text-xs transition-all border ${isTheaterMode ? 'bg-rose-500 text-white border-rose-500' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
+                  title="Toggle Theater Mode"
+                >
+                  🎭 Theater
+                </button>
+                <button
+                  onClick={handleFullscreenCinema}
+                  className="px-3 py-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-black text-xs transition-all flex items-center gap-1 shadow-sm"
+                >
+                  <Maximize2 size={13} /> Fullscreen
+                </button>
+              </div>
+            )}
             <div
               className={`relative rounded-3xl overflow-hidden shadow-2xl bg-black border border-gray-800 transition-all ${
                 isCinemaFullscreen
-                  ? 'fixed inset-0 z-[99999] w-screen h-screen rounded-none border-none'
-                  : 'h-[45vh] min-h-[250px] md:h-[60vh]'
+                  ? 'fixed inset-0 z-[9999999] w-screen h-screen rounded-none border-none'
+                  : (isTheaterMode ? 'h-[75vh] md:h-[85vh]' : 'h-[45vh] min-h-[250px] md:h-[60vh]')
               }`}
-              style={{ backgroundColor: '#000000' }}
+              style={getFullscreenContainerStyle()}
             >
+              {renderFullscreenTopBar()}
               {directMovieUrl ? (
                 <video
                   ref={videoRef}
@@ -1704,6 +1769,21 @@ function WatchTogether({ user, roomId, socket }) {
                   controls
                   playsInline
                   webkit-playsinline="true"
+                  onPlay={() => {
+                    if (!isRemoteSyncRef.current && socket) {
+                      socket.emit("play_video", { roomId, type: 'direct', currentTime: videoRef.current?.currentTime || 0 });
+                    }
+                  }}
+                  onPause={() => {
+                    if (!isRemoteSyncRef.current && socket) {
+                      socket.emit("pause_video", { roomId, type: 'direct', currentTime: videoRef.current?.currentTime || 0 });
+                    }
+                  }}
+                  onSeeked={() => {
+                    if (!isRemoteSyncRef.current && socket) {
+                      socket.emit("seek_video", { roomId, type: 'direct', currentTime: videoRef.current?.currentTime || 0 });
+                    }
+                  }}
                   className="w-full h-full object-contain bg-black"
                   style={{ backgroundColor: '#000000' }}
                 />
@@ -1810,6 +1890,51 @@ function WatchTogether({ user, roomId, socket }) {
             <Volume2 size={16} />
             <span>{isAudioDucking ? 'Ducking On' : 'Ducking Off'}</span>
           </button>
+
+          {isVoiceConnected && voiceMode === 'push_to_talk' && (
+            <button
+              onMouseDown={() => {
+                setIsPttPressed(true);
+                if (localAudioTrackRef.current && !isVoiceMicMutedRef.current) {
+                  localAudioTrackRef.current.setEnabled(true);
+                }
+              }}
+              onMouseUp={() => {
+                setIsPttPressed(false);
+                localAudioTrackRef.current?.setEnabled(false);
+              }}
+              onMouseLeave={() => {
+                if (isPttPressedRef.current) {
+                  setIsPttPressed(false);
+                  localAudioTrackRef.current?.setEnabled(false);
+                }
+              }}
+              onTouchStart={(e) => {
+                e.preventDefault();
+                setIsPttPressed(true);
+                if (localAudioTrackRef.current && !isVoiceMicMutedRef.current) {
+                  localAudioTrackRef.current.setEnabled(true);
+                }
+              }}
+              onTouchEnd={(e) => {
+                e.preventDefault();
+                setIsPttPressed(false);
+                localAudioTrackRef.current?.setEnabled(false);
+              }}
+              onTouchCancel={() => {
+                setIsPttPressed(false);
+                localAudioTrackRef.current?.setEnabled(false);
+              }}
+              className={`px-4 py-2.5 rounded-2xl font-black text-xs transition-all flex items-center gap-1.5 select-none touch-none ${
+                isPttPressed
+                  ? 'bg-emerald-500 text-white shadow-lg scale-95'
+                  : 'bg-amber-500 text-white shadow-md animate-pulse'
+              }`}
+            >
+              <Mic size={16} />
+              <span>{isPttPressed ? 'Speaking... 🎙️' : 'Hold to Speak'}</span>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -1899,6 +2024,19 @@ function WatchTogether({ user, roomId, socket }) {
                 className="absolute top-0 bottom-0 w-1 bg-yellow-300 z-10"
               />
             </div>
+            {voiceMode === 'auto_gate' && (
+              <div className="flex items-center gap-3 pt-2">
+                <span className="text-[10px] text-gray-400 font-bold shrink-0">Gate Sensitivity ({gateThreshold}%):</span>
+                <input
+                  type="range"
+                  min="2"
+                  max="60"
+                  value={gateThreshold}
+                  onChange={(e) => setGateThreshold(Number(e.target.value))}
+                  className="w-full accent-emerald-400 cursor-pointer h-1.5"
+                />
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1950,8 +2088,6 @@ function WatchTogether({ user, roomId, socket }) {
         </div>
       )}
 
-      {/* FULLSCREEN PORTAL DIRECTLY ON BODY WHEN FULLSCREEN IS ACTIVE */}
-      {renderFullscreenPortal()}
     </div>
   );
 }
