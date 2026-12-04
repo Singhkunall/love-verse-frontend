@@ -11,9 +11,14 @@ AgoraRTC.setLogLevel(4);
 import toast, { Toaster } from 'react-hot-toast';
 import Routine from './Routine';
 import { mobileService } from '../utils/mobileService';
+import { compressImage } from '../utils/imageCompressor';
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://love-verse-backend.onrender.com';
-const defaultSocket = io.connect(API_URL);
+let fallbackSocket = null;
+const getFallbackSocket = () => {
+  if (!fallbackSocket) fallbackSocket = io.connect(API_URL);
+  return fallbackSocket;
+};
 
 // How long an outgoing call rings before we auto-cancel it (ms)
 const CALL_RING_TIMEOUT = 30000;
@@ -28,7 +33,7 @@ function Chat({
   socket: externalSocket,
   roomId: externalRoomId
 }) {
-  const socket = externalSocket || defaultSocket;
+  const socket = externalSocket || getFallbackSocket();
   const [currentMessage, setCurrentMessage] = useState("");
   const [messageList, setMessageList] = useState([]);
   const [isTyping, setIsTyping] = useState(false);
@@ -276,10 +281,21 @@ function Chat({
     };
   }, [partnerName, callStatus, userId]);
 
-  // Voice note listener
+  // Voice note listener (deduplicated against receive_message)
   useEffect(() => {
     const handleVoiceNote = (data) => {
-      setMessageList(prev => [...prev, { ...data, isVoiceNote: true }]);
+      if (!data || String(data.sender) === String(userId)) return;
+      setMessageList(prev => {
+        const exists = prev.some(m =>
+          (m._id && data._id && m._id === data._id) ||
+          (String(m.sender) === String(data.sender) && m.time === data.time && m.message === data.message)
+        );
+        if (exists) return prev;
+        return [...prev, { ...data, isVoiceNote: true }];
+      });
+      if (activeTabRef.current !== 'chat') {
+        onNewUnreadMessageRef.current?.();
+      }
       mobileService.sendNotification(
         `Voice Note from ${data.senderName || partnerName}`,
         'Sent a new voice note 🎙️',
@@ -289,7 +305,7 @@ function Chat({
     };
     socket.on("receive_voice_note", handleVoiceNote);
     return () => socket.off("receive_voice_note", handleVoiceNote);
-  }, [partnerName]);
+  }, [partnerName, userId]);
 
   // --- Ringtone helpers ---
   const playRingtone = () => {
@@ -370,7 +386,7 @@ function Chat({
 
   const fetchChatHistory = async () => {
     try {
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/chat/history/${roomId}`);
+      const res = await axios.get(`${API_URL}/api/chat/history/${roomId}`);
       setMessageList(res.data);
     } catch (err) {
       console.error("History fetch error:", err);
@@ -389,14 +405,19 @@ function Chat({
       if (!data) return;
       const senderId = String(data.sender || data.senderId || "");
       if (senderId && senderId !== String(userId)) {
+        let added = false;
         setMessageList(list => {
           const exists = list.some(m => 
             (m._id && data._id && m._id === data._id) ||
             (String(m.sender) === String(data.sender) && m.time === data.time && m.message === data.message)
           );
           if (exists) return list;
+          added = true;
           return [...list, data];
         });
+        if (activeTabRef.current !== 'chat') {
+          onNewUnreadMessageRef.current?.();
+        }
       }
     };
     const handleTyping = (data) => {
@@ -624,7 +645,7 @@ function Chat({
       formData.append('sender', userId);
       formData.append('senderName', user.name);
 
-      const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/voice-notes/upload`, formData);
+      const res = await axios.post(`${API_URL}/api/voice-notes/upload`, formData);
       const voiceUrl = res.data.audioUrl;
 
       const messageData = {
@@ -650,14 +671,15 @@ function Chat({
   };
 
   const handleReactToMsg = (msgIndex, emoji) => {
+    const targetMsg = messageList[msgIndex];
     setMessageList(prev => prev.map((msg, idx) => {
       if (idx === msgIndex) {
         const reactions = msg.reactions || [];
-        return { ...msg, reactions: [...reactions.filter(r => r.userId !== userId), { emoji, userId }] };
+        return { ...msg, reactions: [...reactions.filter(r => String(r.userId) !== String(userId)), { emoji, userId }] };
       }
       return msg;
     }));
-    socket.emit("send_msg_reaction", { room: roomId, msgIndex, emoji, userId });
+    socket.emit("send_msg_reaction", { room: roomId, msgIndex, messageId: targetMsg?._id, emoji, userId });
     setActiveReactionMsg(null);
   };
 
@@ -1136,7 +1158,7 @@ function Chat({
                   )}
                 </div>
 
-                <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
+                <div className="opacity-70 md:opacity-0 md:group-hover:opacity-100 flex items-center gap-1 transition-opacity">
                   <button
                     onClick={(e) => { e.stopPropagation(); setActiveReactionMsg(activeReactionMsg === index ? null : index); }}
                     className="p-1 text-gray-400 hover:text-amber-500 transition-colors"
