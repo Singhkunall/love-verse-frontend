@@ -157,7 +157,8 @@ function WatchTogether({ user, roomId, socket }) {
   const [floatingReactions, setFloatingReactions] = useState([]);
   const [cinemaMessages, setCinemaMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
-  const [isTranslucentChatOpen, setIsTranslucentChatOpen] = useState(true);
+  const [isTranslucentChatOpen, setIsTranslucentChatOpen] = useState(false);
+  const [unreadCinemaMsgs, setUnreadCinemaMsgs] = useState(0);
   const [showEmojiFab, setShowEmojiFab] = useState(false);
 
   // Draggable PIP Overlay State
@@ -184,6 +185,7 @@ function WatchTogether({ user, roomId, socket }) {
   const remoteStreamRef = useRef(null);
   const streamerPeerIdRef = useRef(null);
   const peerRef = useRef(null);
+  const activePeerCallRef = useRef(null);
   const agoraVoiceClientRef = useRef(null);
   const localAudioTrackRef = useRef(null);
   const localVideoTrackRef = useRef(null);
@@ -718,6 +720,16 @@ function WatchTogether({ user, roomId, socket }) {
 
     socket.emit("join_chat", roomId);
 
+    // Late-joiner: if partner is already streaming, request the active stream
+    const lateJoinTimer = setTimeout(() => {
+      if (!isSharingScreen && !remoteStreamRef.current && peerRef.current) {
+        socket.emit("request_cinema_stream", {
+          roomId,
+          receiverPeerId: peerRef.current?.id || `loveverse_stream_${userId}`
+        });
+      }
+    }, 800);
+
     const handleVideoChanged = (data) => {
       if (data.type === 'direct') {
         setActiveTab('direct');
@@ -798,7 +810,7 @@ function WatchTogether({ user, roomId, socket }) {
     const handleCinemaRequested = (data) => {
       if (isSharingScreen && mediaStreamRef.current && peerRef.current && data.receiverPeerId) {
         console.log("Re-sending screen share call to receiver:", data.receiverPeerId);
-        peerRef.current.call(data.receiverPeerId, mediaStreamRef.current);
+        activePeerCallRef.current = peerRef.current.call(data.receiverPeerId, mediaStreamRef.current);
       }
     };
 
@@ -824,6 +836,7 @@ function WatchTogether({ user, roomId, socket }) {
 
     const handleReceiveCinemaMessage = (msg) => {
       setCinemaMessages(prev => [...prev, msg]);
+      setUnreadCinemaMsgs(prev => prev + 1);
       if (msg.sender !== userId && document.hidden) {
         mobileService.sendNotification(
           "In-Movie Chat 💬",
@@ -847,6 +860,7 @@ function WatchTogether({ user, roomId, socket }) {
     socket.on("receive_cinema_message", handleReceiveCinemaMessage);
 
     return () => {
+      clearTimeout(lateJoinTimer);
       socket.off("video_changed", handleVideoChanged);
       socket.off("video_played", handleVideoPlayed);
       socket.off("video_paused", handleVideoPaused);
@@ -1199,7 +1213,7 @@ function WatchTogether({ user, roomId, socket }) {
       const myPeerId = peerRef.current?.id || `loveverse_stream_${userId}`;
 
       if (peerRef.current && partnerId) {
-        peerRef.current.call(`loveverse_stream_${partnerId}`, stream);
+        activePeerCallRef.current = peerRef.current.call(`loveverse_stream_${partnerId}`, stream);
       }
 
       socket.emit("start_cinema_stream", {
@@ -1220,6 +1234,10 @@ function WatchTogether({ user, roomId, socket }) {
   };
 
   const stopScreenShareCinema = () => {
+    try {
+      activePeerCallRef.current?.close();
+      activePeerCallRef.current = null;
+    } catch (e) {}
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach(track => track.stop());
       mediaStreamRef.current = null;
@@ -1256,7 +1274,9 @@ function WatchTogether({ user, roomId, socket }) {
           userName: user?.name || 'Partner'
         });
       }
-    } else {
+      setInputUrl('');
+      toast.success("Loaded & Synced with Partner! 🎬");
+    } else if (/\.(mp4|webm|ogg|mov|m3u8|mkv)(\?.*)?$/i.test(trimmed) || trimmed.startsWith('blob:')) {
       setActiveTab('direct');
       setDirectMovieUrl(trimmed);
       if (socket) {
@@ -1267,10 +1287,19 @@ function WatchTogether({ user, roomId, socket }) {
           userName: user?.name || 'Partner'
         });
       }
+      setInputUrl('');
+      toast.success("Loaded & Synced with Partner! 🎬");
+    } else {
+      // Webpage link (e.g. NetMirror / OTT site): cannot play inside <video>, guide user to Cinema Screen Share
+      const safeUrl = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+      setActiveTab('screen_share');
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
+      setInputUrl('');
+      toast("Site opened in new tab! Click 'Start NetMirror Screen Stream' here to share it live 🍿", {
+        icon: '📽️',
+        duration: 5000
+      });
     }
-
-    setInputUrl('');
-    toast.success("Loaded & Synced with Partner! 🎬");
   };
 
   const handleSelectPreset = (preset) => {
@@ -1300,7 +1329,7 @@ function WatchTogether({ user, roomId, socket }) {
         style={{
           transform: `translate(${pipPosition.x}px, ${pipPosition.y}px)`
         }}
-        className="absolute bottom-6 right-6 z-50 flex flex-col items-end gap-2 animate-in fade-in zoom-in-95 duration-300 pointer-events-auto touch-none select-none"
+        className="absolute bottom-20 right-6 z-50 flex flex-col items-end gap-2 animate-in fade-in zoom-in-95 duration-300 pointer-events-auto touch-none select-none"
       >
         <div
           onMouseDown={(e) => handleDragStart(e.clientX, e.clientY)}
@@ -1385,7 +1414,24 @@ function WatchTogether({ user, roomId, socket }) {
           </button>
         </form>
       </div>
-    ) : null
+    ) : (
+      <button
+        onClick={() => {
+          setIsTranslucentChatOpen(true);
+          setUnreadCinemaMsgs(0);
+        }}
+        className="absolute bottom-6 left-6 z-50 px-3 py-2 bg-black/60 hover:bg-black/80 backdrop-blur-xl border border-white/20 rounded-full text-white text-xs font-black shadow-xl flex items-center gap-1.5 transition-all active:scale-95 pointer-events-auto"
+        title="Open Translucent Movie Chat"
+      >
+        <MessageSquare size={14} className="text-rose-400" />
+        <span className="hidden sm:inline">Chat</span>
+        {unreadCinemaMsgs > 0 && (
+          <span className="px-1.5 py-0.2 bg-rose-500 text-white rounded-full text-[10px] font-black animate-pulse">
+            {unreadCinemaMsgs}
+          </span>
+        )}
+      </button>
+    )
   );
 
   // Shared Floating Reaction FAB Button Component
