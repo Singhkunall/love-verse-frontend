@@ -65,6 +65,8 @@ function WatchTogether({ user, roomId, socket }) {
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [isCinemaFullscreen, setIsCinemaFullscreen] = useState(false);
   const [forceCssLandscape, setForceCssLandscape] = useState(false); // Problem 1: CSS 90-degree Rotation Fallback
+  const [showFsControls, setShowFsControls] = useState(true);
+  const [videoFitCover, setVideoFitCover] = useState(false);
 
   // Live Voice & Camera State
   const [isVoiceConnected, setIsVoiceConnected] = useState(false);
@@ -176,6 +178,8 @@ function WatchTogether({ user, roomId, socket }) {
   const screenVideoRef = useRef(null);
   const cinemaContainerRef = useRef(null);
   const youtubeContainerRef = useRef(null);
+  const directContainerRef = useRef(null);
+  const fsHideTimerRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const remoteStreamRef = useRef(null);
   const streamerPeerIdRef = useRef(null);
@@ -529,14 +533,60 @@ function WatchTogether({ user, roomId, socket }) {
     return 'landscape'; // Default for YouTube 16:9
   };
 
-  // Fullscreen Helper with Orientation Decision (single-container, no duplicate player)
+  // Auto-hide fullscreen top controls after 3s of inactivity
+  const resetFsControlsTimer = () => {
+    setShowFsControls(true);
+    if (fsHideTimerRef.current) clearTimeout(fsHideTimerRef.current);
+    if (isCinemaFullscreenRef.current) {
+      fsHideTimerRef.current = setTimeout(() => {
+        setShowFsControls(false);
+      }, 3000);
+    }
+  };
+
+  useEffect(() => {
+    if (isCinemaFullscreen) {
+      resetFsControlsTimer();
+    } else {
+      setShowFsControls(true);
+      if (fsHideTimerRef.current) clearTimeout(fsHideTimerRef.current);
+    }
+    return () => {
+      if (fsHideTimerRef.current) clearTimeout(fsHideTimerRef.current);
+    };
+  }, [isCinemaFullscreen]);
+
+  // Fullscreen Helper with Native Desktop Fullscreen + Mobile Orientation Lock
   const handleFullscreenCinema = () => {
     preferredOrientationRef.current = getPreferredOrientation();
-    setIsCinemaFullscreen(prev => {
-      const next = !prev;
-      playActiveCameraTracks(next);
-      return next;
-    });
+    const container =
+      activeTab === 'youtube'
+        ? youtubeContainerRef.current
+        : activeTab === 'direct'
+        ? directContainerRef.current
+        : cinemaContainerRef.current;
+
+    if (!isCinemaFullscreen) {
+      setIsCinemaFullscreen(true);
+      playActiveCameraTracks(true);
+      if (container && !mobileService.isNative) {
+        if (container.requestFullscreen) {
+          container.requestFullscreen().catch(() => {});
+        } else if (container.webkitRequestFullscreen) {
+          container.webkitRequestFullscreen();
+        }
+      }
+    } else {
+      setIsCinemaFullscreen(false);
+      playActiveCameraTracks(false);
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        if (document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+      }
+    }
   };
 
   const getFullscreenContainerStyle = () => {
@@ -1112,8 +1162,17 @@ function WatchTogether({ user, roomId, socket }) {
       if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
         try {
           stream = await navigator.mediaDevices.getDisplayMedia({
-            video: { cursor: "always" },
-            audio: true
+            video: {
+              cursor: "never",
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+              frameRate: { ideal: 30, max: 60 }
+            },
+            audio: {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false
+            }
           });
         } catch (e1) {
           try {
@@ -1362,30 +1421,70 @@ function WatchTogether({ user, roomId, socket }) {
     </div>
   );
 
-  // Shared Fullscreen Top Glass Control Bar (rendered inside the active player container)
+  // Shared Fullscreen Top Glass Control Bar (auto-hides after 3s of inactivity)
   const renderFullscreenTopBar = () => {
     if (!isCinemaFullscreen) return null;
     return (
-      <div className="absolute top-4 left-4 right-4 z-50 flex items-center justify-between bg-black/75 backdrop-blur-xl border border-white/20 px-4 py-2.5 rounded-full text-white shadow-2xl pointer-events-auto">
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-green-500 animate-ping" />
+      <div
+        onMouseEnter={() => {
+          if (fsHideTimerRef.current) clearTimeout(fsHideTimerRef.current);
+          setShowFsControls(true);
+        }}
+        onMouseLeave={resetFsControlsTimer}
+        className={`absolute top-4 left-4 right-4 z-50 flex items-center justify-between bg-black/70 backdrop-blur-xl border border-white/15 px-4 py-2 rounded-full text-white shadow-2xl pointer-events-auto transition-all duration-300 ${
+          showFsControls ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-4 pointer-events-none'
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="w-2.5 h-2.5 rounded-full bg-green-500 animate-ping shrink-0" />
           <span className="text-xs font-black truncate text-white">
             {isSharingScreen ? 'Virtual Cinema Stream Live! 📽️' : isReceivingStream ? `${streamerName || 'Partner'}'s Stream Live! 🍿` : 'Watch Together Fullscreen 🍿'}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isVoiceConnected && (
+            <>
+              <button
+                onClick={toggleMicMuteWatch}
+                className={`p-2 rounded-full transition-all flex items-center justify-center ${
+                  isVoiceMicMuted ? 'bg-red-500/30 text-red-300' : 'bg-white/10 hover:bg-white/20 text-emerald-300'
+                }`}
+                title={isVoiceMicMuted ? 'Unmute Mic' : 'Mute Mic'}
+              >
+                {isVoiceMicMuted ? <MicOff size={15} /> : <Mic size={15} />}
+              </button>
+              <button
+                onClick={toggleCameraWatch}
+                className={`p-2 rounded-full transition-all flex items-center justify-center ${
+                  isCameraOn ? 'bg-purple-500/40 text-purple-200' : 'bg-white/10 hover:bg-white/20 text-gray-300'
+                }`}
+                title={isCameraOn ? 'Turn Off Camera' : 'Turn On Camera'}
+              >
+                {isCameraOn ? <Video size={15} /> : <VideoOff size={15} />}
+              </button>
+            </>
+          )}
+          {activeTab !== 'youtube' && (
+            <button
+              onClick={() => setVideoFitCover(prev => !prev)}
+              className="px-2.5 py-1 bg-white/10 hover:bg-white/20 rounded-full text-[10px] font-black text-gray-200 transition-all"
+              title="Toggle Fit / Fill Screen"
+            >
+              {videoFitCover ? 'Fit' : 'Fill'}
+            </button>
+          )}
           <button
             onClick={() => setIsTranslucentChatOpen(!isTranslucentChatOpen)}
             className="p-2 bg-white/10 hover:bg-white/20 rounded-full transition-all text-rose-300 flex items-center justify-center"
             title="Toggle Movie Chat"
           >
-            <MessageSquare size={16} />
+            <MessageSquare size={15} />
           </button>
           <button
             onClick={handleFullscreenCinema}
             className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-full font-black text-xs transition-all flex items-center gap-1 shadow-md"
           >
-            <X size={14} /> Exit Fullscreen
+            <X size={14} /> Exit
           </button>
         </div>
       </div>
@@ -1561,6 +1660,8 @@ function WatchTogether({ user, roomId, socket }) {
             {/* Video Player Container */}
             <div
               ref={youtubeContainerRef}
+              onMouseMove={isCinemaFullscreen ? resetFsControlsTimer : undefined}
+              onTouchStart={isCinemaFullscreen ? resetFsControlsTimer : undefined}
               className={
                 isCinemaFullscreen
                   ? 'fixed inset-0 z-[9999999] w-screen h-screen bg-black overflow-hidden'
@@ -1676,6 +1777,8 @@ function WatchTogether({ user, roomId, socket }) {
             {/* Screen Video Container */}
             <div
               ref={cinemaContainerRef}
+              onMouseMove={isCinemaFullscreen ? resetFsControlsTimer : undefined}
+              onTouchStart={isCinemaFullscreen ? resetFsControlsTimer : undefined}
               className={
                 isCinemaFullscreen
                   ? 'fixed inset-0 z-[9999999] w-screen h-screen bg-black overflow-hidden'
@@ -1690,9 +1793,9 @@ function WatchTogether({ user, roomId, socket }) {
                 playsInline
                 webkit-playsinline="true"
                 x5-playsinline="true"
-                controls={isSharingScreen || isReceivingStream}
+                controls={!isCinemaFullscreen && (isSharingScreen || isReceivingStream)}
                 muted={isSharingScreen}
-                className="w-full h-full object-contain bg-black"
+                className={`w-full h-full bg-black ${videoFitCover ? 'object-cover' : 'object-contain'}`}
                 style={{ backgroundColor: '#000000' }}
               />
 
@@ -1755,6 +1858,9 @@ function WatchTogether({ user, roomId, socket }) {
               </div>
             )}
             <div
+              ref={directContainerRef}
+              onMouseMove={isCinemaFullscreen ? resetFsControlsTimer : undefined}
+              onTouchStart={isCinemaFullscreen ? resetFsControlsTimer : undefined}
               className={
                 isCinemaFullscreen
                   ? 'fixed inset-0 z-[9999999] w-screen h-screen bg-black overflow-hidden'
@@ -1785,7 +1891,7 @@ function WatchTogether({ user, roomId, socket }) {
                       socket.emit("seek_video", { roomId, type: 'direct', currentTime: videoRef.current?.currentTime || 0 });
                     }
                   }}
-                  className="w-full h-full object-contain bg-black"
+                  className={`w-full h-full bg-black ${videoFitCover ? 'object-cover' : 'object-contain'}`}
                   style={{ backgroundColor: '#000000' }}
                 />
               ) : (
