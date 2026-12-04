@@ -276,8 +276,6 @@ class MobileService {
           badge: '/favicon.ico',
           silent: false
         });
-      } else {
-        toast(`${icon} ${title}: ${body}`, { duration: 4000 });
       }
     } catch (err) {
       console.error("Failed to send notification:", err);

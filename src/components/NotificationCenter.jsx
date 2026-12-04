@@ -8,7 +8,7 @@ function NotificationCenter({ isOpen, onClose, notifications, onClearAll }) {
 
   const filteredNotifications = (notifications || []).filter(item => {
     if (activeFilter === 'chat') return item.type === 'chat' || item.type === 'voice';
-    if (activeFilter === 'love') return item.type === 'hug' || item.type === 'mood' || item.type === 'memory';
+    if (activeFilter === 'love') return item.type === 'hug' || item.type === 'mood' || item.type === 'love' || item.type === 'memory';
     return true;
   });
 
@@ -79,11 +79,11 @@ function NotificationCenter({ isOpen, onClose, notifications, onClearAll }) {
                 className="p-3 bg-white border border-rose-100/80 rounded-2xl shadow-sm hover:shadow-md transition-all flex items-start gap-3"
               >
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-base shadow-inner ${
-                  notif.type === 'hug' ? 'bg-rose-50 text-rose-500 border border-rose-100' :
+                  notif.type === 'hug' || notif.type === 'love' ? 'bg-rose-50 text-rose-500 border border-rose-100' :
                   notif.type === 'mood' ? 'bg-amber-50 text-amber-500 border border-amber-100' :
                   'bg-purple-50 text-purple-500 border border-purple-100'
                 }`}>
-                  {notif.type === 'hug' ? '❤️' : notif.type === 'mood' ? '😊' : '💬'}
+                  {notif.type === 'hug' ? '❤️' : notif.type === 'love' ? '🥂' : notif.type === 'mood' ? '😊' : notif.type === 'voice' ? '🎙️' : '💬'}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between">

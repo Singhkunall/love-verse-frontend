@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Heart, LogOut, User, UserPlus, Clock, Calendar as CalendarIcon, Sparkles, Image as ImageIcon, Plus, Trash2, Zap, Gamepad2, Star, ListTodo, CheckCircle2, Circle, ChevronRight, Radio, Touchpad, PlaySquare, MessageSquare, Bell, Lock, Trophy, Shield, Settings, Camera } from 'lucide-react';
+import { Heart, LogOut, User, UserPlus, Clock, Calendar as CalendarIcon, Sparkles, Image as ImageIcon, Plus, Trash2, Zap, Gamepad2, Star, ListTodo, CheckCircle2, Circle, ChevronRight, Radio, Touchpad, PlaySquare, MessageSquare, Bell, Lock, Trophy, Shield, Settings, Camera, X } from 'lucide-react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import Chat from '../components/Chat';
@@ -74,10 +74,19 @@ function Dashboard() {
   const [showHearts, setShowHearts] = useState(false); // NAYA: Hearts state
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
-  const [notifs, setNotifs] = useState([
-    { type: 'hug', title: 'Partner Hug Sent ❤️', text: 'Partner sent a warm virtual hug!', time: '10m ago' },
-    { type: 'mood', title: 'Partner Mood Updated 😊', text: 'Partner is feeling Romantic today!', time: '1h ago' }
-  ]);
+  const [notifs, setNotifs] = useState(() => {
+    try {
+      const saved = localStorage.getItem('love_verse_notifs');
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('love_verse_notifs', JSON.stringify(notifs.slice(0, 50)));
+    } catch (e) {}
+  }, [notifs]);
   const [showSecurityLock, setShowSecurityLock] = useState(false);
   const [showAnniversaryModal, setShowAnniversaryModal] = useState(false);
   const [showWidgetSnapModal, setShowWidgetSnapModal] = useState(false);
@@ -141,7 +150,8 @@ function Dashboard() {
     { emoji: '🥰', label: 'Romantic', color: 'bg-rose-100' },
     { emoji: '🥺', label: 'Miss You', color: 'bg-blue-100' },
     { emoji: '😡', label: 'Angry', color: 'bg-red-100' },
-    { emoji: '😴', label: 'Sleepy', color: 'bg-purple-100' }
+    { emoji: '😴', label: 'Sleepy', color: 'bg-purple-100' },
+    { emoji: '😎', label: 'Cool', color: 'bg-teal-100' }
   ];
 
   // --- NAYA FEATURE: LOVE-O-METER LOGIC ---
@@ -397,6 +407,13 @@ function Dashboard() {
             bodyText,
             '💬'
           );
+
+          setNotifs(prev => [{
+            type: data.isVoiceNote ? 'voice' : 'chat',
+            title: `${data.senderName || partnerName} ${data.isVoiceNote ? '🎙️' : '💬'}`,
+            text: bodyText,
+            time: data.time || 'Just now'
+          }, ...prev].slice(0, 50));
         }
       }
     };
@@ -632,6 +649,17 @@ function Dashboard() {
             <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-600 font-black text-[10px] uppercase border border-rose-200/80 shadow-xs">
               Reply
             </span>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveMessageAlert(null);
+                if (messageAlertTimeoutRef.current) clearTimeout(messageAlertTimeoutRef.current);
+              }}
+              className="p-1 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors shrink-0"
+              title="Dismiss"
+            >
+              <X size={14} />
+            </button>
           </div>
         </div>
       )}

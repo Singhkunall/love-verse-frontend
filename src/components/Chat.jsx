@@ -293,9 +293,6 @@ function Chat({
         if (exists) return prev;
         return [...prev, { ...data, isVoiceNote: true }];
       });
-      if (activeTabRef.current !== 'chat') {
-        onNewUnreadMessageRef.current?.();
-      }
       mobileService.sendNotification(
         `Voice Note from ${data.senderName || partnerName}`,
         'Sent a new voice note 🎙️',
@@ -405,19 +402,14 @@ function Chat({
       if (!data) return;
       const senderId = String(data.sender || data.senderId || "");
       if (senderId && senderId !== String(userId)) {
-        let added = false;
         setMessageList(list => {
           const exists = list.some(m => 
             (m._id && data._id && m._id === data._id) ||
             (String(m.sender) === String(data.sender) && m.time === data.time && m.message === data.message)
           );
           if (exists) return list;
-          added = true;
           return [...list, data];
         });
-        if (activeTabRef.current !== 'chat') {
-          onNewUnreadMessageRef.current?.();
-        }
       }
     };
     const handleTyping = (data) => {
