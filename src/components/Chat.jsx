@@ -384,7 +384,7 @@ function Chat({
   const fetchChatHistory = async () => {
     try {
       const res = await axios.get(`${API_URL}/api/chat/history/${roomId}`);
-      setMessageList(res.data);
+      setMessageList(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error("History fetch error:", err);
     }

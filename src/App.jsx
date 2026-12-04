@@ -8,6 +8,38 @@ import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import AuthCallback from './pages/AuthCallback';
 
+// Global Error Boundary so a runtime error never leaves a blank white screen
+class AppErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, errorMessage: error?.message || 'Unexpected error' };
+  }
+  componentDidCatch(error, errorInfo) {
+    console.error('AppErrorBoundary caught:', error, errorInfo);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#fff0f3] flex flex-col items-center justify-center p-6 text-center space-y-4">
+          <div className="text-5xl">💔</div>
+          <h2 className="text-xl font-black text-gray-900">Oops! App load hone mein issue aaya</h2>
+          <p className="text-xs text-gray-500 max-w-sm font-medium">{this.state.errorMessage}</p>
+          <button
+            onClick={() => window.location.reload()}
+            className="px-6 py-3 bg-rose-500 hover:bg-rose-600 text-white rounded-2xl font-black text-xs shadow-lg"
+          >
+            Reload App 🔄
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 // Protected Route — bina login ke dashboard nahi milega
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem('token');
@@ -38,7 +70,7 @@ function App() {
   }, [navigate]);
 
   return (
-    <>
+    <AppErrorBoundary>
       <Toaster position="top-center" />
       <Routes>
         <Route path="/" element={<Login />} />
@@ -54,7 +86,7 @@ function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
         <Route path="/auth-callback" element={<AuthCallback />} />
       </Routes>
-    </>
+    </AppErrorBoundary>
   );
 }
 

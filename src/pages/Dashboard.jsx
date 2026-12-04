@@ -60,7 +60,15 @@ class TabErrorBoundary extends React.Component {
 
 function Dashboard() {
   const glassStyle = "bg-white/70 backdrop-blur-2xl border border-white/50 shadow-xl";
-  const [user, setUser] = useState(JSON.parse(localStorage.getItem('user')) || {});
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('user');
+      const parsed = saved ? JSON.parse(saved) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  });
   const [partnerEmail, setPartnerEmail] = useState('');
   const [daysTogether, setDaysTogether] = useState(0);
   const [showInput, setShowInput] = useState(false);
@@ -77,7 +85,8 @@ function Dashboard() {
   const [notifs, setNotifs] = useState(() => {
     try {
       const saved = localStorage.getItem('love_verse_notifs');
-      return saved ? JSON.parse(saved) : [];
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch (e) {
       return [];
     }
@@ -156,7 +165,9 @@ function Dashboard() {
 
   // --- NAYA FEATURE: LOVE-O-METER LOGIC ---
   const calculateLoveLevel = () => {
-    const score = (tasks.filter(t => t.completed).length * 10) + (memories.length * 20);
+    const safeTasks = Array.isArray(tasks) ? tasks : [];
+    const safeMemories = Array.isArray(memories) ? memories : [];
+    const score = (safeTasks.filter(t => t.completed).length * 10) + (safeMemories.length * 20);
     const level = Math.floor(score / 100) + 1;
     const progress = score % 100;
     return { level, progress };
@@ -172,8 +183,8 @@ function Dashboard() {
   // --- LOGIC FUNCTIONS (Functions intact) ---
   const fetchTasks = async () => {
     try {
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/routine/${roomId}`);
-      setTasks(res.data);
+      const res = await axios.get(`${API_URL}/api/routine/${roomId}`);
+      setTasks(Array.isArray(res.data) ? res.data : []);
     } catch (err) { console.error("Task fetch error"); }
   };
 
@@ -189,8 +200,8 @@ function Dashboard() {
     try {
       const currentUserId = user._id || user.id;
       const currentPartnerId = user.partnerId?._id || user.partnerId;
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/auth/get-memories`, { params: { userId: currentUserId, partnerId: currentPartnerId } });
-      setMemories(res.data);
+      const res = await axios.get(`${API_URL}/api/auth/get-memories`, { params: { userId: currentUserId, partnerId: currentPartnerId } });
+      setMemories(Array.isArray(res.data) ? res.data : []);
     } catch (err) { console.error("Memories load fail", err); }
   };
 
@@ -1445,19 +1456,23 @@ function Dashboard() {
         )}
 
         <div className={activeTab === 'chat' ? "h-[80vh] flex flex-col animate-in fade-in slide-in-from-right-4 duration-500" : "contents"}>
-          <Chat
-            user={user}
-            isPartnerOnline={isPartnerOnline}
-            activeTab={activeTab}
-            onNewUnreadMessage={handleNewUnreadMessage}
-            onOpenChat={() => setActiveTab('chat')}
-            onImageClick={(media) => setLightboxMedia(media)}
-            socket={socket}
-            roomId={roomId}
-          />
+          <TabErrorBoundary>
+            <Chat
+              user={user}
+              isPartnerOnline={isPartnerOnline}
+              activeTab={activeTab}
+              onNewUnreadMessage={handleNewUnreadMessage}
+              onOpenChat={() => setActiveTab('chat')}
+              onImageClick={(media) => setLightboxMedia(media)}
+              socket={socket}
+              roomId={roomId}
+            />
+          </TabErrorBoundary>
         </div>
         <div className={activeTab === 'watch_together' ? '' : 'hidden'}>
-          <WatchTogether user={user} roomId={roomId} socket={socket} />
+          <TabErrorBoundary>
+            <WatchTogether user={user} roomId={roomId} socket={socket} />
+          </TabErrorBoundary>
         </div>
         {activeTab === 'universe' && (
           <UniverseMap user={user} roomId={roomId} socket={socket} />
