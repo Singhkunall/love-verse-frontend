@@ -7,7 +7,17 @@ import { Browser } from '@capacitor/browser';
 import { Heart, Smartphone, Eye, EyeOff, Loader2, Mail, Lock, User } from 'lucide-react';
 import brandConfig from '../utils/brandConfig';
 
+const GoogleIcon = () => (
+  <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+  </svg>
+);
+
 const Login = () => {
+  const isNativeApp = Capacitor.isNativePlatform();
   const navigate = useNavigate();
   const [authMode, setAuthMode] = useState('signin'); // 'signin' | 'signup'
   const [name, setName] = useState('');
@@ -185,6 +195,225 @@ const Login = () => {
     setInlineError('');
     setForgotNotice(false);
   };
+
+  // Dedicated native Android APK login experience
+  if (isNativeApp) {
+    return (
+      <div className="min-h-screen bg-[#0B0314] text-white flex flex-col justify-between px-6 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] font-sans antialiased">
+        {/* Centered App Brand */}
+        <div className="flex flex-col items-center text-center pt-4">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#E6325E] to-pink-500 flex items-center justify-center shadow-lg shadow-rose-500/25">
+            <Heart size={26} className="text-white fill-white" />
+          </div>
+          <span className="font-serif italic font-bold text-2xl text-white tracking-tight mt-3">
+            {brandConfig.appName}
+          </span>
+          <p className="text-xs text-gray-400 mt-1">Your private space together</p>
+        </div>
+
+        {/* Main Thumb-Friendly Auth Area */}
+        <div className="w-full max-w-sm mx-auto my-auto py-6 space-y-5">
+          <div className="text-center">
+            <h1 className="text-2xl font-bold tracking-tight text-white">
+              {authMode === 'signin' ? 'Welcome back' : 'Create account'}
+            </h1>
+            <p className="text-xs text-gray-400 mt-1.5">
+              {authMode === 'signin'
+                ? 'Sign in to reconnect with your partner'
+                : 'Set up your private space in seconds'}
+            </p>
+          </div>
+
+          {/* Native One-Tap Google Button */}
+          <button
+            type="button"
+            onClick={handleGoogleClick}
+            disabled={isGoogleLoading}
+            className="w-full min-h-[48px] px-4 rounded-2xl bg-white hover:bg-gray-100 active:scale-[0.99] text-gray-900 font-semibold text-sm shadow-md flex items-center justify-center gap-3 transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6325E]"
+          >
+            {isGoogleLoading ? (
+              <Loader2 size={18} className="animate-spin text-gray-700" />
+            ) : (
+              <GoogleIcon />
+            )}
+            <span>Continue with Google</span>
+          </button>
+
+          {/* Divider */}
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-white/10" />
+            <span className="text-[11px] font-medium text-gray-400">or continue with email</span>
+            <div className="h-px flex-1 bg-white/10" />
+          </div>
+
+          {/* Native Dark Form */}
+          <form onSubmit={handleDirectSubmit} className="space-y-3.5">
+            {authMode === 'signup' && (
+              <label
+                htmlFor="apk-name"
+                className="flex items-center gap-3 min-h-[48px] px-4 rounded-2xl bg-[#150A24] border border-white/10 focus-within:border-[#E6325E] focus-within:ring-2 focus-within:ring-[#E6325E]/30 transition-all"
+              >
+                <User size={18} className="text-gray-400 shrink-0" />
+                <input
+                  id="apk-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (inlineError) setInlineError('');
+                  }}
+                  placeholder="Full name"
+                  required
+                  className="w-full bg-transparent text-base text-white placeholder-gray-500 outline-none"
+                />
+              </label>
+            )}
+
+            <label
+              htmlFor="apk-email"
+              className="flex items-center gap-3 min-h-[48px] px-4 rounded-2xl bg-[#150A24] border border-white/10 focus-within:border-[#E6325E] focus-within:ring-2 focus-within:ring-[#E6325E]/30 transition-all"
+            >
+              <Mail size={18} className="text-gray-400 shrink-0" />
+              <input
+                id="apk-email"
+                type="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (inlineError) setInlineError('');
+                }}
+                placeholder="you@example.com"
+                required
+                className="w-full bg-transparent text-base text-white placeholder-gray-500 outline-none"
+              />
+            </label>
+
+            <div className="flex items-center gap-3 min-h-[48px] pl-4 pr-1.5 rounded-2xl bg-[#150A24] border border-white/10 focus-within:border-[#E6325E] focus-within:ring-2 focus-within:ring-[#E6325E]/30 transition-all">
+              <Lock size={18} className="text-gray-400 shrink-0" />
+              <input
+                id="apk-password"
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (inlineError) setInlineError('');
+                }}
+                placeholder={authMode === 'signin' ? 'Enter your password' : 'At least 6 characters'}
+                required
+                minLength={authMode === 'signup' ? 6 : undefined}
+                className="w-full bg-transparent text-base text-white placeholder-gray-500 outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="w-11 h-11 rounded-xl flex items-center justify-center text-gray-400 hover:text-white shrink-0"
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+
+            {authMode === 'signin' ? (
+              <div className="flex items-center justify-between pt-0.5">
+                <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={keepSignedIn}
+                    onChange={(e) => setKeepSignedIn(e.target.checked)}
+                    className="w-4 h-4 rounded border-white/20 bg-[#150A24] text-[#E6325E] focus:ring-[#E6325E]"
+                  />
+                  Remember me
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setForgotNotice((prev) => !prev)}
+                  className="text-xs font-medium text-rose-400 hover:text-rose-300"
+                >
+                  Forgot password?
+                </button>
+              </div>
+            ) : (
+              <label className="flex items-start gap-2.5 pt-0.5 text-xs text-gray-300 cursor-pointer select-none leading-relaxed">
+                <input
+                  type="checkbox"
+                  checked={agreedToTerms}
+                  onChange={(e) => {
+                    setAgreedToTerms(e.target.checked);
+                    if (inlineError) setInlineError('');
+                  }}
+                  className="mt-0.5 w-4 h-4 rounded border-white/20 bg-[#150A24] text-[#E6325E] focus:ring-[#E6325E]"
+                />
+                <span>
+                  I agree to the{' '}
+                  <Link to="/terms" className="text-rose-400 underline underline-offset-2 whitespace-nowrap">
+                    Terms of Service
+                  </Link>{' '}
+                  and{' '}
+                  <Link to="/privacy" className="text-rose-400 underline underline-offset-2 whitespace-nowrap">
+                    Privacy Policy
+                  </Link>
+                  .
+                </span>
+              </label>
+            )}
+
+            {forgotNotice && authMode === 'signin' && (
+              <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-xs text-gray-200 leading-relaxed">
+                If you signed up with Google, tap <strong>Continue with Google</strong> above. Otherwise, contact{' '}
+                <span className="font-semibold text-rose-400">{brandConfig.supportEmail}</span> for a reset.
+              </div>
+            )}
+
+            {inlineError && (
+              <p role="alert" className="text-xs font-medium text-rose-400">
+                {inlineError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full min-h-[48px] rounded-2xl bg-[#E6325E] hover:bg-[#D42652] active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-rose-500/25 transition-all disabled:opacity-60 flex items-center justify-center gap-2"
+            >
+              {isSubmitting && <Loader2 size={16} className="animate-spin" />}
+              {authMode === 'signin' ? 'Sign in' : 'Create account'}
+            </button>
+          </form>
+
+          <div className="text-center">
+            <button
+              type="button"
+              onClick={() => switchMode(authMode === 'signin' ? 'signup' : 'signin')}
+              className="min-h-[44px] px-4 text-xs font-medium text-gray-300 hover:text-white"
+            >
+              {authMode === 'signin' ? (
+                <>
+                  Don&apos;t have an account? <span className="text-rose-400 font-semibold">Create account</span>
+                </>
+              ) : (
+                <>
+                  Already have an account? <span className="text-rose-400 font-semibold">Sign in</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom Safe Legal Footer */}
+        <p className="text-center text-[11px] text-gray-400 leading-relaxed">
+          By continuing, you agree to our{' '}
+          <Link to="/terms" className="text-rose-400 underline underline-offset-2 whitespace-nowrap">
+            Terms of Service
+          </Link>{' '}
+          and{' '}
+          <Link to="/privacy" className="text-rose-400 underline underline-offset-2 whitespace-nowrap">
+            Privacy Policy
+          </Link>
+          .
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F8F9FC] text-[#1E1B3A] flex flex-col font-sans antialiased">
@@ -490,12 +719,7 @@ const Login = () => {
                   {isGoogleLoading ? (
                     <Loader2 size={18} className="animate-spin text-[#5E5B75]" />
                   ) : (
-                    <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
-                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
-                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                    </svg>
+                    <GoogleIcon />
                   )}
                 </button>
               </div>
