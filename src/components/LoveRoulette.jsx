@@ -31,7 +31,7 @@ function LoveRoulette({ user, roomId, socket }) {
     });
 
     socket.on("task_completed", (data) => {
-      toast.success(`${data.completedBy} ne task complete kar diya! +${data.xp} XP 🎉`);
+      toast.success(`${data.completedBy} completed the task! +${data.xp} XP 🎉`);
       fetchTodayTask();
     });
 
@@ -83,7 +83,7 @@ function LoveRoulette({ user, roomId, socket }) {
 
   const completeTask = async () => {
     if (!proofImage) {
-      toast.error("Photo proof upload karo pehle! 📸");
+      toast.error("Please upload a photo proof first! 📸");
       return;
     }
     setCompleting(true);

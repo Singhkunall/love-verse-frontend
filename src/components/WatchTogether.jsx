@@ -1816,7 +1816,7 @@ function WatchTogether({ user, roomId, socket }) {
             {/* Problem 2 Fix: Screen Share Clean Stream Tip Banner */}
             {isSharingScreen && (
               <p className="text-[11px] text-amber-300 font-bold text-center mt-1 bg-amber-500/10 border border-amber-400/30 rounded-xl p-2 animate-in fade-in">
-                💡 <strong>Pro Tip:</strong> Video ko pehle YouTube/Movie player ke apne Fullscreen button se fullscreen karo, phir share karo — clean 1080p stream milega! 🍿
+                💡 <strong>Pro Tip:</strong> Fullscreen your YouTube/Movie player first, then share that tab for a clean 1080p stream! 🍿
               </p>
             )}
 

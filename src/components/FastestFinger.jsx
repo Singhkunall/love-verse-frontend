@@ -71,7 +71,7 @@ function FastestFinger({ user, roomId, onBack }) {
       // Jaldi click kar diya (Early click)
       clearTimeout(timeoutRef.current);
       setGameState('idle');
-      toast.error("Oye! Itni jaldi nahi... wait for green!");
+      toast.error("Too soon! Wait for the green screen!");
       return;
     }
 
@@ -153,7 +153,7 @@ function FastestFinger({ user, roomId, onBack }) {
 
       <div className="bg-rose-50 p-6 rounded-[2rem] border border-rose-100">
         <p className="text-[10px] font-black text-rose-400 uppercase tracking-widest text-center mb-2">How to play</p>
-        <p className="text-xs text-rose-600 font-bold text-center leading-relaxed italic">"Game start hone ke baad yellow screen hogi, jaise hi screen GREEN ho, turant click karna. Dekhte hain kiske reflexes fast hain! ⚡"</p>
+        <p className="text-xs text-rose-600 font-bold text-center leading-relaxed italic">"Once the game starts, the screen turns yellow. Tap the instant it turns GREEN — let's see who has faster reflexes! ⚡"</p>
       </div>
     </div>
   );

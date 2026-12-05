@@ -656,7 +656,7 @@ function Chat({
       setMessageList(prev => [...prev, messageData]);
       toast.success("Voice note sent!");
     } catch (err) {
-      toast.error("Voice note fail hua!");
+      toast.error("Failed to send voice note!");
     } finally {
       setSendingVoice(false);
     }
@@ -730,10 +730,10 @@ function Chat({
 
         await socket.emit("send_message", messageData);
         setMessageList((list) => [...list, messageData]);
-        toast.success(isVideo ? "Video Bhej Di!" : "Photo Bhej Di!");
+        toast.success(isVideo ? "Video sent!" : "Photo sent!");
       } catch (err) {
         console.error("Media upload error:", err);
-        toast.error("Media Upload Fail Hua!");
+        toast.error("Media upload failed!");
       } finally {
         setIsUploading(false);
       }

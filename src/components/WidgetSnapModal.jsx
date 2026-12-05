@@ -121,7 +121,7 @@ export default function WidgetSnapModal({ isOpen, onClose, user, partnerName, da
 
   const handleUploadSnap = async () => {
     if (!photoPreview) {
-      toast.error('Pehle photo capture ya select karein 📸');
+      toast.error('Please capture or select a photo first 📸');
       return;
     }
 

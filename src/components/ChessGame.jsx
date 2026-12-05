@@ -40,7 +40,7 @@ function ChessGame({ user, roomId, onBack, isWhite }) {
       setGame(new Chess());
       setSelectedSquare(null);
       setHighlightedSquares({});
-      toast.success("Game Restart ho gaya! ✨");
+      toast.success("Game restarted! ✨");
     });
 
     return () => {

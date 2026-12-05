@@ -69,7 +69,7 @@ function NotificationCenter({ isOpen, onClose, notifications, onClearAll }) {
           {filteredNotifications.length === 0 ? (
             <div className="py-20 text-center text-gray-400 space-y-2">
               <Sparkles size={32} className="mx-auto text-rose-300 opacity-60" />
-              <p className="text-xs font-bold italic">Sab Shant Hai! Everything is up to date ✨</p>
+              <p className="text-xs font-bold italic">All caught up! Everything is up to date ✨</p>
               <p className="text-[10px] text-gray-300 font-medium">Partner updates will appear right here.</p>
             </div>
           ) : (

@@ -246,7 +246,7 @@ function Dashboard() {
   };
 
   const handleUpdateDate = async () => {
-    if (!tempDate) return toast.error("Date choose karo!");
+    if (!tempDate) return toast.error("Please choose a date!");
     const loadingToast = toast.loading("Saving...");
     try {
       await axios.post(`${API_URL}/api/auth/update-anniversary`, { userId: user._id || user.id, date: tempDate });
@@ -267,7 +267,7 @@ function Dashboard() {
 
   const handleAddMemory = async (e) => {
     e.preventDefault();
-    if (!newMem.image || !newMem.caption) return toast.error("Photo select karo aur caption dalo!");
+    if (!newMem.image || !newMem.caption) return toast.error("Please select a photo and add a caption!");
     const uploadToast = toast.loading("Uploading memory...");
     try {
       const compressedImg = await compressImage(newMem.image);
@@ -290,7 +290,7 @@ function Dashboard() {
   const handleDeleteMemory = (id) => {
     toast((t) => (
       <div className="flex flex-col gap-3">
-        <span className="font-medium text-gray-800">Bhai, sach mein delete karni hai? 🥺</span>
+        <span className="font-medium text-gray-800">Are you sure you want to delete this memory? 🥺</span>
         <div className="flex gap-2">
           <button onClick={async () => {
             toast.dismiss(t.id);
@@ -299,9 +299,9 @@ function Dashboard() {
               await axios.delete(`${API_URL}/api/auth/delete-memory/${id}`);
               toast.success("Deleted!", { id: deleteToast });
               fetchMemories();
-            } catch (err) { toast.error("Fail!", { id: deleteToast }); }
-          }} className="bg-red-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold">Haan</button>
-          <button onClick={() => toast.dismiss(t.id)} className="bg-gray-100 text-gray-600 px-3 py-1.5 rounded-lg text-xs">Nahi</button>
+            } catch (err) { toast.error("Failed!", { id: deleteToast }); }
+          }} className="bg-red-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold">Yes</button>
+          <button onClick={() => toast.dismiss(t.id)} className="bg-gray-100 text-gray-600 px-3 py-1.5 rounded-lg text-xs">Cancel</button>
         </div>
       </div>
     ));
@@ -440,7 +440,7 @@ function Dashboard() {
 
     socket.on("partner_connected", () => {
       fetchUserProfile();
-      toast.success("Partner connect ho gaya! ❤️");
+      toast.success("Partner connected! ❤️");
       mobileService.sendNotification("Partner Connected! ❤️", "Partner is now online in your sanctuary!", "❤️");
       setNotifs(prev => [{ type: 'love', title: 'Partner Online ❤️', text: 'Partner joined your sanctuary!', time: 'Just now' }, ...prev]);
     });
@@ -458,7 +458,7 @@ function Dashboard() {
 
     // NAYA: Nudge Receive Logic with Hearts & Native Notification
     socket.on("receive_nudge", (data) => {
-      toast(`${data.senderName} ne aapko ek Virtual Hug bheja! 🤗❤️`, {
+      toast(`${data.senderName || 'Partner'} sent you a Virtual Hug! 🤗❤️`, {
         icon: '💖',
         duration: 4000,
         style: {
@@ -475,7 +475,7 @@ function Dashboard() {
 
     // 1-YEAR ANNIVERSARY SOCKET LISTENERS
     socket.on("receive_anniversary_toast", (data) => {
-      toast.success(`${data.senderName || 'Partner'} ne 1-Year Anniversary Toast & Fireworks bheja hai! 🥂🎉`, { duration: 6000 });
+      toast.success(`${data.senderName || 'Partner'} sent a 1-Year Anniversary Toast & Fireworks! 🥂🎉`, { duration: 6000 });
       triggerHearts();
       setShowAnniversaryModal(true);
       mobileService.sendNotification(
@@ -487,7 +487,7 @@ function Dashboard() {
     });
 
     socket.on("receive_anniversary_letter", (data) => {
-      toast.success(`${data.senderName || 'Partner'} ne 1-Year Anniversary Love Letter likha hai! 💌💖`, { duration: 6000 });
+      toast.success(`${data.senderName || 'Partner'} wrote you a 1-Year Anniversary Love Letter! 💌💖`, { duration: 6000 });
       triggerHearts();
       mobileService.sendNotification(
         "1-Year Anniversary Love Letter 💌",
@@ -503,7 +503,7 @@ function Dashboard() {
         const res = await axios.get(`${API_URL}/api/auth/check-nudges/${userId}`);
         if (res.data.length > 0) {
           triggerHearts();
-          toast("Partner ne aapki absence mein Hug bheja tha! 🤗❤️", { icon: '💖' });
+          toast("Your partner sent you a Hug while you were away! 🤗❤️", { icon: '💖' });
           mobileService.sendNotification("Missed Partner Hug ❤️", "Partner sent you a hug while you were away!", "❤️");
         }
       } catch (err) { console.log("Offline nudge check failed", err); }
@@ -584,7 +584,7 @@ function Dashboard() {
       toast.success("Hug Bheja Gaya! ❤️");
     } catch (err) {
       console.error(err);
-      toast.error("Hug deliver nahi ho paya!");
+      toast.error("Could not deliver hug!");
     }
   };
 
@@ -599,7 +599,7 @@ function Dashboard() {
       toast.success(res.data.message, { id: loadId });
       fetchUserProfile();
     } catch (err) {
-      toast.error("Connect fail ho gaya!", { id: loadId });
+      toast.error("Connection failed!", { id: loadId });
     }
   };
   const handleAvatarUpload = async (e) => {
@@ -1470,7 +1470,7 @@ function Dashboard() {
                 </div>
               ))}
               {memories.length === 0 && (
-                <div className="col-span-full py-20 text-center text-gray-400 font-bold italic">Bhai, koi memory nahi hai. First photo upload karo! 📸</div>
+                <div className="col-span-full py-20 text-center text-gray-400 font-bold italic">No memories yet. Upload your first photo together! 📸</div>
               )}
             </div>
           </div>

@@ -109,7 +109,7 @@ function TypingRace({ user, roomId, onBack }) {
         if (!winner) setWinner("Me");
         
         socket.emit("typing_progress", { roomId, senderId: userId, progress: 100, finished: true });
-        toast.success("Kamal kar diya! 🏁");
+        toast.success("Amazing speed! Race finished! 🏁");
       } else {
         socket.emit("typing_progress", { roomId, senderId: userId, progress, finished: false });
       }

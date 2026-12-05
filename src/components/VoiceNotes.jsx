@@ -25,7 +25,7 @@ function VoiceNotes({ user, roomId, socket }) {
 
         socket.on("receive_voice_note", (data) => {
             setVoiceNotes(prev => [data, ...prev]);
-            toast(`${data.senderName} ne Voice Note bheja! 🎙️`, {
+            toast(`${data.senderName} sent a Voice Note! 🎙️`, {
                 icon: '🎙️',
                 style: { background: '#fff0f3', color: '#e11d48', border: '2px solid #fb7185' }
             });
@@ -123,7 +123,7 @@ function VoiceNotes({ user, roomId, socket }) {
                 setAudioBlob(null);
                 setAudioPreview(null);
                 setRecordingTime(0);
-                toast.success("Voice Note bheja gaya! 🎙️");
+                toast.success("Voice Note sent! 🎙️");
             };
         } catch (err) {
             toast.error("Send failed!");

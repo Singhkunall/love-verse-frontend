@@ -92,7 +92,7 @@ function Wishlist({ user, roomId, socket }) {
     fetchWishlist(); 
     if (socket) {
       socket.on('order_placed', (data) => {
-        toast.success(`${data.placedBy} ne order place kar diya! 🎉`);
+        toast.success(`${data.placedBy} placed an order! 🎉`);
         fetchWishlist();
       });
       return () => socket.off('order_placed');
@@ -101,11 +101,11 @@ function Wishlist({ user, roomId, socket }) {
 
   const addToCart = (item) => {
     if (cart.find(c => c.name === item.name)) {
-      toast.error("Already cart mein hai!");
+      toast.error("Already in your cart!");
       return;
     }
     setCart(prev => [...prev, item]);
-    toast.success(`${item.emoji} cart mein add ho gaya!`);
+    toast.success(`${item.emoji} added to cart!`);
   };
 
   const removeFromCart = (name) => {
@@ -120,7 +120,7 @@ function Wishlist({ user, roomId, socket }) {
 
   const placeOrder = async () => {
     if (!selectedPlatform || cart.length === 0) {
-      toast.error("Platform aur items select karo!");
+      toast.error("Please select a platform and items!");
       return;
     }
 
@@ -158,7 +158,7 @@ function Wishlist({ user, roomId, socket }) {
 
       toast.success(`${selectedPlatform} pe redirect ho rahe hain! 🚀`);
     } catch (err) {
-      toast.error("Order save nahi hua!");
+      toast.error("Could not save order!");
     }
   };
 
@@ -175,9 +175,9 @@ function Wishlist({ user, roomId, socket }) {
       setItems(prev => [res.data, ...prev]);
       setShowAddItem(false);
       setNewWishItem({ title: '', price: '', imageUrl: '', link: '' });
-      toast.success("Wish add ho gaya! ✨");
+      toast.success("Wish added! ✨");
     } catch (err) {
-      toast.error("Add nahi hua!");
+      toast.error("Failed to add wish!");
     }
   };
 
@@ -416,7 +416,7 @@ function Wishlist({ user, roomId, socket }) {
                   <div className="flex gap-3">
                     <input
                       type="text"
-                      placeholder="Kuch aur chahiye? Type karo..."
+                      placeholder="Want something else? Type here..."
                       value={customItem}
                       onChange={e => setCustomItem(e.target.value)}
                       onKeyPress={e => e.key === 'Enter' && addCustomItem()}
