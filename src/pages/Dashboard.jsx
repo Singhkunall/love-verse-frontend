@@ -109,6 +109,8 @@ function Dashboard() {
   const [showWidgetSnapModal, setShowWidgetSnapModal] = useState(false);
   const [showPremiumModal, setShowPremiumModal] = useState(false);
   const [premiumFeatureName, setPremiumFeatureName] = useState('');
+  const [isOffline, setIsOffline] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
+  const [isSocketDisconnected, setIsSocketDisconnected] = useState(false);
   const [isPartnerOnline, setIsPartnerOnline] = useState(false);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -347,6 +349,7 @@ function Dashboard() {
   useEffect(() => {
     // Socket setup and automatic reconnect re-authentication
     const handleSocketConnect = () => {
+      setIsSocketDisconnected(false);
       if (userId && userId !== "guest") {
         socket.emit("setup", userId);
       }
@@ -355,7 +358,17 @@ function Dashboard() {
       }
     };
 
+    const handleSocketDisconnect = () => {
+      setIsSocketDisconnected(true);
+    };
+
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
     socket.on("connect", handleSocketConnect);
+    socket.on("disconnect", handleSocketDisconnect);
     if (socket.connected) {
       handleSocketConnect();
     } else {
@@ -592,7 +605,10 @@ function Dashboard() {
     if (user?.anniversaryDate) calculateDays(user.anniversaryDate);
 
     return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
       socket.off("connect", handleSocketConnect);
+      socket.off("disconnect", handleSocketDisconnect);
       socket.off("receive_message", handleGlobalReceiveMessage);
       socket.off("receive_nudge");
       socket.off("task_updated");
@@ -683,6 +699,14 @@ function Dashboard() {
 
   return (
     <div className="min-h-screen bg-[#fff0f3] flex gap-6 p-4 md:p-6 lg:p-8 font-sans overflow-x-hidden relative">
+
+      {/* GLOBAL OFFLINE / RECONNECTING BANNER */}
+      {(isOffline || isSocketDisconnected) && (
+        <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[90] px-4 py-1.5 rounded-full bg-amber-500 text-white text-xs font-black shadow-lg flex items-center gap-2 animate-pulse">
+          <span className="w-2 h-2 rounded-full bg-white" />
+          <span>{isOffline ? 'No Internet Connection — Waiting to reconnect...' : 'Reconnecting to Sanctuary...'}</span>
+        </div>
+      )}
 
       {/* GLOBAL TOP FLOATING MESSAGE PILL ALERT (Option 3) */}
       {activeMessageAlert && activeTab !== 'chat' && (

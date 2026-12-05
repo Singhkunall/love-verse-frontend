@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import toast, { Toaster } from 'react-hot-toast';
 import { App as CapacitorApp } from '@capacitor/app';
@@ -8,6 +8,10 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import AuthCallback from './pages/AuthCallback';
+
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
+const TermsOfService = lazy(() => import('./pages/TermsOfService'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 
 // Global Error Boundary so a runtime error never leaves a blank white screen
 class AppErrorBoundary extends React.Component {
@@ -80,20 +84,32 @@ function App() {
   return (
     <AppErrorBoundary>
       <Toaster position="top-center" />
-      <Routes>
-        <Route path="/" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <Dashboard />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-        <Route path="/auth-callback" element={<AuthCallback />} />
-      </Routes>
+      <Suspense fallback={<div className="min-h-screen bg-[#0b0314] flex items-center justify-center text-pink-400 text-xs font-bold">Loading...</div>}>
+        <Routes>
+          <Route path="/" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/privacy" element={<PrivacyPolicy />} />
+          <Route path="/terms" element={<TermsOfService />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute>
+                <AdminDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="/auth-callback" element={<AuthCallback />} />
+        </Routes>
+      </Suspense>
     </AppErrorBoundary>
   );
 }

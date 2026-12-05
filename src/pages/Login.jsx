@@ -405,8 +405,15 @@ const Login = () => {
       </div>
 
       {/* Curved Footer */}
-      <footer className="relative z-10 text-center py-2 text-[11px] text-gray-400 font-medium flex items-center justify-center gap-1">
-        Made with <Heart size={12} className="text-pink-500 fill-pink-500 inline" /> for couples
+      <footer className="relative z-10 text-center py-2 text-[11px] text-gray-400 font-medium space-y-1">
+        <div className="flex items-center justify-center gap-1">
+          Made with <Heart size={12} className="text-pink-500 fill-pink-500 inline" /> for couples
+        </div>
+        <div className="flex items-center justify-center gap-3 text-[10px] text-gray-500">
+          <Link to="/privacy" className="hover:text-pink-400 transition-colors">Privacy Policy</Link>
+          <span>•</span>
+          <Link to="/terms" className="hover:text-pink-400 transition-colors">Terms of Service</Link>
+        </div>
       </footer>
     </div>
   );
