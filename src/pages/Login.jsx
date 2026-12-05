@@ -202,9 +202,9 @@ const Login = () => {
         <a
           href="/LoveVerse.apk"
           download
-          className="lg:hidden inline-flex items-center gap-1.5 text-xs font-semibold text-[#D92657] bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-full hover:bg-rose-100 transition-colors"
+          className="lg:hidden inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-[#D92657] bg-rose-50 border border-rose-200 px-4 rounded-full hover:bg-rose-100 transition-colors"
         >
-          <Smartphone size={13} />
+          <Smartphone size={14} />
           Android APK
         </a>
       </header>
@@ -383,7 +383,7 @@ const Login = () => {
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="w-9 h-9 rounded-lg flex items-center justify-center text-[#8A889E] hover:text-[#1E1B3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6325E] shrink-0"
+                      className="w-11 h-11 rounded-lg flex items-center justify-center text-[#8A889E] hover:text-[#1E1B3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6325E] shrink-0"
                     >
                       {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                     </button>
