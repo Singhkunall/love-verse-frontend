@@ -16,6 +16,156 @@ const GoogleIcon = () => (
   </svg>
 );
 
+const ForgotPasswordPanel = ({
+  dark = false,
+  email,
+  setEmail,
+  forgotStep,
+  resetOtp,
+  setResetOtp,
+  newPassword,
+  setNewPassword,
+  showPassword,
+  setShowPassword,
+  forgotInfo,
+  inlineError,
+  isResetting,
+  onRequestOtp,
+  onResetSubmit,
+  onBack,
+}) => {
+  const inputWrap = dark
+    ? 'flex items-center gap-3 min-h-[48px] px-4 rounded-2xl bg-[#150A24] border border-white/10 focus-within:border-[#E6325E] focus-within:ring-2 focus-within:ring-[#E6325E]/30 transition-all'
+    : 'flex items-center gap-3.5 px-4 py-3 min-h-[60px] bg-white border border-[#ECECF3] rounded-xl shadow-[0_8px_24px_rgba(20,16,53,0.05)] focus-within:border-[#E6325E] focus-within:ring-2 focus-within:ring-[#E6325E]/20 transition-all';
+
+  const inputText = dark
+    ? 'w-full bg-transparent text-base text-white placeholder-gray-500 outline-none'
+    : 'w-full bg-transparent text-sm font-medium text-[#1E1B3A] placeholder-[#9B99AD] outline-none';
+
+  return (
+    <form
+      onSubmit={forgotStep === 'request' ? onRequestOtp : onResetSubmit}
+      className="space-y-3.5"
+    >
+      {forgotInfo && (
+        <div
+          className={`p-3 rounded-xl text-xs leading-relaxed ${
+            dark
+              ? 'bg-rose-500/10 border border-rose-500/25 text-gray-200'
+              : 'bg-rose-50 border border-rose-200 text-[#4A4660]'
+          }`}
+        >
+          {forgotInfo}
+        </div>
+      )}
+
+      <label htmlFor="reset-email" className={inputWrap}>
+        <Mail size={18} className={dark ? 'text-gray-400 shrink-0' : 'text-[#8A889E] shrink-0'} />
+        <div className="flex-1 min-w-0">
+          {!dark && (
+            <span className="block text-[11px] font-medium text-[#6B6882]">Email address</span>
+          )}
+          <input
+            id="reset-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            required
+            className={inputText}
+          />
+        </div>
+      </label>
+
+      {forgotStep === 'verify' && (
+        <>
+          <label htmlFor="reset-otp" className={inputWrap}>
+            <span className={`text-xs font-bold shrink-0 ${dark ? 'text-gray-400' : 'text-[#8A889E]'}`}>
+              #
+            </span>
+            <div className="flex-1 min-w-0">
+              {!dark && (
+                <span className="block text-[11px] font-medium text-[#6B6882]">6-digit code</span>
+              )}
+              <input
+                id="reset-otp"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={resetOtp}
+                onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, ''))}
+                placeholder="Enter 6-digit code"
+                required
+                className={inputText}
+              />
+            </div>
+          </label>
+
+          <div className={inputWrap}>
+            <Lock size={18} className={dark ? 'text-gray-400 shrink-0' : 'text-[#8A889E] shrink-0'} />
+            <label htmlFor="reset-new-password" className="flex-1 min-w-0 cursor-text">
+              {!dark && (
+                <span className="block text-[11px] font-medium text-[#6B6882]">New password</span>
+              )}
+              <input
+                id="reset-new-password"
+                type={showPassword ? 'text' : 'password'}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="At least 6 characters"
+                required
+                minLength={6}
+                className={inputText}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className={`w-11 h-11 rounded-lg flex items-center justify-center shrink-0 ${
+                dark ? 'text-gray-400 hover:text-white' : 'text-[#8A889E] hover:text-[#1E1B3A]'
+              }`}
+            >
+              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
+        </>
+      )}
+
+      {inlineError && (
+        <p role="alert" className={`text-xs font-medium ${dark ? 'text-rose-400' : 'text-red-600'}`}>
+          {inlineError}
+        </p>
+      )}
+
+      <div className="flex items-center gap-3 pt-1">
+        <button
+          type="submit"
+          disabled={isResetting}
+          className={`min-h-[44px] px-6 ${
+            dark ? 'flex-1 rounded-2xl' : 'rounded-full'
+          } bg-[#E6325E] hover:bg-[#D42652] text-white text-sm font-semibold shadow-[0_10px_24px_rgba(230,50,94,0.28)] transition-all disabled:opacity-60 flex items-center justify-center gap-2`}
+        >
+          {isResetting && <Loader2 size={15} className="animate-spin" />}
+          {forgotStep === 'request' ? 'Send reset code' : 'Reset password'}
+        </button>
+
+        <button
+          type="button"
+          onClick={onBack}
+          className={`min-h-[44px] px-5 text-sm font-semibold transition-all ${
+            dark
+              ? 'rounded-2xl bg-white/10 hover:bg-white/15 text-gray-200'
+              : 'rounded-full bg-white hover:bg-[#F9FAFC] text-[#1E1B3A] border border-[#ECECF3] shadow-[0_6px_18px_rgba(20,16,53,0.06)]'
+          }`}
+        >
+          Back
+        </button>
+      </div>
+    </form>
+  );
+};
+
 const Login = () => {
   const isNativeApp = Capacitor.isNativePlatform();
   const navigate = useNavigate();
@@ -29,7 +179,11 @@ const Login = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [inlineError, setInlineError] = useState('');
-  const [forgotNotice, setForgotNotice] = useState(false);
+  const [forgotStep, setForgotStep] = useState(null); // null | 'request' | 'verify'
+  const [resetOtp, setResetOtp] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [forgotInfo, setForgotInfo] = useState('');
+  const [isResetting, setIsResetting] = useState(false);
 
   // Auto redirect if session token exists
   useEffect(() => {
@@ -116,7 +270,7 @@ const Login = () => {
 
   const handleGoogleClick = async () => {
     setInlineError('');
-    setForgotNotice(false);
+    setForgotStep(null);
     setIsGoogleLoading(true);
     if (Capacitor.isNativePlatform()) {
       if (typeof window !== 'undefined' && window.LoveVerseGoogleAuth?.signIn) {
@@ -133,7 +287,7 @@ const Login = () => {
   const handleDirectSubmit = async (e) => {
     e.preventDefault();
     setInlineError('');
-    setForgotNotice(false);
+    setForgotStep(null);
 
     const userEmail = email.trim().toLowerCase();
     const userName = name.trim();
@@ -193,7 +347,79 @@ const Login = () => {
   const switchMode = (mode) => {
     setAuthMode(mode);
     setInlineError('');
-    setForgotNotice(false);
+    setForgotStep(null);
+    setForgotInfo('');
+  };
+
+  const openForgotFlow = () => {
+    setInlineError('');
+    setForgotInfo('');
+    setResetOtp('');
+    setNewPassword('');
+    setForgotStep('request');
+  };
+
+  const handleForgotRequest = async (e) => {
+    e.preventDefault();
+    setInlineError('');
+    setForgotInfo('');
+    const userEmail = email.trim().toLowerCase();
+    if (!userEmail) {
+      setInlineError('Please enter your email address.');
+      return;
+    }
+    setIsResetting(true);
+    try {
+      const response = await fetch('https://love-verse-backend.onrender.com/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ email: userEmail }),
+      });
+      const data = await response.json();
+      if (response.ok) {
+        setForgotInfo(data.message || 'Check your email for the 6-digit reset code.');
+        setForgotStep('verify');
+      } else {
+        setInlineError(data.message || 'Could not send reset code.');
+      }
+    } catch {
+      setInlineError('Unable to reach the server. Please try again.');
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    setInlineError('');
+    const userEmail = email.trim().toLowerCase();
+    if (!resetOtp.trim() || newPassword.length < 6) {
+      setInlineError('Enter the 6-digit code and a password of at least 6 characters.');
+      return;
+    }
+    setIsResetting(true);
+    try {
+      const response = await fetch('https://love-verse-backend.onrender.com/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ email: userEmail, otp: resetOtp.trim(), newPassword }),
+      });
+      const data = await response.json();
+      if (response.ok) {
+        toast.success(data.message || 'Password updated! You can now sign in.');
+        setForgotStep(null);
+        setForgotInfo('');
+        setResetOtp('');
+        setNewPassword('');
+        setPassword('');
+      } else {
+        setInlineError(data.message || 'Invalid or expired reset code.');
+      }
+    } catch {
+      setInlineError('Unable to reach the server. Please try again.');
+    } finally {
+      setIsResetting(false);
+    }
   };
 
   // Dedicated native Android APK login experience
@@ -246,7 +472,31 @@ const Login = () => {
             <div className="h-px flex-1 bg-white/10" />
           </div>
 
-          {/* Native Dark Form */}
+          {/* Native Dark Form or Forgot Password */}
+          {forgotStep ? (
+            <ForgotPasswordPanel
+              dark
+              email={email}
+              setEmail={setEmail}
+              forgotStep={forgotStep}
+              resetOtp={resetOtp}
+              setResetOtp={setResetOtp}
+              newPassword={newPassword}
+              setNewPassword={setNewPassword}
+              showPassword={showPassword}
+              setShowPassword={setShowPassword}
+              forgotInfo={forgotInfo}
+              inlineError={inlineError}
+              isResetting={isResetting}
+              onRequestOtp={handleForgotRequest}
+              onResetSubmit={handleResetPassword}
+              onBack={() => {
+                setForgotStep(null);
+                setInlineError('');
+                setForgotInfo('');
+              }}
+            />
+          ) : (
           <form onSubmit={handleDirectSubmit} className="space-y-3.5">
             {authMode === 'signup' && (
               <label
@@ -326,7 +576,7 @@ const Login = () => {
                 </label>
                 <button
                   type="button"
-                  onClick={() => setForgotNotice((prev) => !prev)}
+                  onClick={openForgotFlow}
                   className="text-xs font-medium text-rose-400 hover:text-rose-300"
                 >
                   Forgot password?
@@ -357,13 +607,6 @@ const Login = () => {
               </label>
             )}
 
-            {forgotNotice && authMode === 'signin' && (
-              <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-xs text-gray-200 leading-relaxed">
-                If you signed up with Google, tap <strong>Continue with Google</strong> above. Otherwise, contact{' '}
-                <span className="font-semibold text-rose-400">{brandConfig.supportEmail}</span> for a reset.
-              </div>
-            )}
-
             {inlineError && (
               <p role="alert" className="text-xs font-medium text-rose-400">
                 {inlineError}
@@ -379,6 +622,7 @@ const Login = () => {
               {authMode === 'signin' ? 'Sign in' : 'Create account'}
             </button>
           </form>
+          )}
 
           <div className="text-center">
             <button
@@ -525,16 +769,47 @@ const Login = () => {
               {/* Heading & Subtitle */}
               <div className="mb-6">
                 <h1 className="text-[32px] leading-tight font-bold tracking-tight text-[#1E1B3A]">
-                  {authMode === 'signin' ? 'Welcome back' : 'Join Love-Verse'}
+                  {forgotStep
+                    ? 'Reset password'
+                    : authMode === 'signin'
+                    ? 'Welcome back'
+                    : 'Join Love-Verse'}
                 </h1>
                 <p className="mt-2 text-sm text-[#5E5B75] leading-relaxed">
-                  {authMode === 'signin'
+                  {forgotStep
+                    ? forgotStep === 'request'
+                      ? 'Enter your email address and we will send you a 6-digit verification code.'
+                      : 'Enter the 6-digit code from your email and choose a new password.'
+                    : authMode === 'signin'
                     ? 'To keep connected with your partner, please sign in with your email address and password.'
                     : 'Create your account to start a private space with your partner.'}
                 </p>
               </div>
 
-              {/* Form */}
+              {/* Form or Forgot Password */}
+              {forgotStep ? (
+                <ForgotPasswordPanel
+                  email={email}
+                  setEmail={setEmail}
+                  forgotStep={forgotStep}
+                  resetOtp={resetOtp}
+                  setResetOtp={setResetOtp}
+                  newPassword={newPassword}
+                  setNewPassword={setNewPassword}
+                  showPassword={showPassword}
+                  setShowPassword={setShowPassword}
+                  forgotInfo={forgotInfo}
+                  inlineError={inlineError}
+                  isResetting={isResetting}
+                  onRequestOtp={handleForgotRequest}
+                  onResetSubmit={handleResetPassword}
+                  onBack={() => {
+                    setForgotStep(null);
+                    setInlineError('');
+                    setForgotInfo('');
+                  }}
+                />
+              ) : (
               <form onSubmit={handleDirectSubmit} className="space-y-4">
                 {/* Stacked Input Card */}
                 <div className="rounded-xl bg-white border border-[#ECECF3] shadow-[0_12px_36px_rgba(20,16,53,0.06)] overflow-hidden divide-y divide-[#EFEFF5]">
@@ -634,7 +909,7 @@ const Login = () => {
 
                     <button
                       type="button"
-                      onClick={() => setForgotNotice((prev) => !prev)}
+                      onClick={openForgotFlow}
                       className="text-xs font-medium text-[#E6325E] hover:text-[#C8234C] underline underline-offset-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6325E]"
                     >
                       Forgot password?
@@ -671,13 +946,6 @@ const Login = () => {
                   </label>
                 )}
 
-                {forgotNotice && authMode === 'signin' && (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#4A4660] leading-relaxed">
-                    If you signed up with Google, use the Google button below. Otherwise, contact{' '}
-                    <span className="font-semibold text-[#D92657]">{brandConfig.supportEmail}</span> for a reset.
-                  </div>
-                )}
-
                 {inlineError && (
                   <p role="alert" className="text-xs font-medium text-red-600">
                     {inlineError}
@@ -704,6 +972,7 @@ const Login = () => {
                   </button>
                 </div>
               </form>
+              )}
 
               {/* Social Join Section */}
               <div className="mt-6">
