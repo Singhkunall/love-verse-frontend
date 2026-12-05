@@ -65,7 +65,7 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:screenOrientation="portrait"
-            android:exported="true" />
+            android:exported="false" />
 
         <!-- Call Action Receiver for Notification Buttons -->
         <receiver

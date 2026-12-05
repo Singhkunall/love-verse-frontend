@@ -119,7 +119,8 @@ class MobileService {
         lightColor: '#F43F5E'
       });
 
-      // 2. Attach listeners BEFORE registering (Capacitor requirement)
+      // 2. Clear any prior listeners before attaching (prevents duplicate handlers)
+      await PushNotifications.removeAllListeners();
       PushNotifications.addListener('registration', async (token) => {
         console.log('FCM Device Token registered successfully:', token.value);
         if (token?.value) {
@@ -308,6 +309,8 @@ class MobileService {
       gain.connect(ctx.destination);
 
       osc.start(now);
+      osc.stop(now + 0.42);
+      setTimeout(() => ctx.close().catch(() => {}), 600);
       osc.stop(now + 0.4);
     } catch (e) {
       // AudioContext may be blocked before user gesture; gracefully ignore

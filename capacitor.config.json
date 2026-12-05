@@ -4,10 +4,9 @@
   "webDir": "dist",
   "server": {
     "url": "https://love-verse-frontend.vercel.app",
-    "cleartext": true,
+    "cleartext": false,
     "allowNavigation": [
       "love-verse-frontend.vercel.app",
-      "*.vercel.app",
       "love-verse-backend.onrender.com"
     ]
   },

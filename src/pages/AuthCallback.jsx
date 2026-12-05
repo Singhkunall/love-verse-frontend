@@ -14,7 +14,7 @@ const AuthCallback = () => {
       localStorage.setItem('user', user);
       navigate('/dashboard');
     } else {
-      navigate('/login');
+      navigate('/');
     }
   }, []);
 

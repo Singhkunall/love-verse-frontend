@@ -779,7 +779,7 @@ function Dashboard() {
         <nav className={`${glassStyle} p-3 px-4 md:p-3.5 md:px-8 rounded-3xl md:rounded-[2.2rem] flex justify-between items-center z-20`}>
           {/* Mobile App Branding */}
           <div className="lg:hidden">
-            <p className="text-[11px] font-bold text-gray-500">Hello, {user?.name || 'Kunal'} 👋</p>
+            <p className="text-[11px] font-bold text-gray-500">Hello, {user?.name || 'Love'} 👋</p>
             <h1 className="text-xl font-black tracking-tight text-gray-900 flex items-center gap-1 font-sans">
               <span>Love</span>
               <span className="text-pink-500">-Verse</span>
@@ -860,7 +860,7 @@ function Dashboard() {
               className="w-9 h-9 rounded-full bg-gradient-to-tr from-pink-600 to-rose-500 text-white font-black text-xs flex items-center justify-center border-2 border-white shadow-md lg:hidden active:scale-95 transition-transform"
               title="Account & Settings"
             >
-              {user?.name?.charAt(0) || 'K'}
+              {user?.name?.charAt(0) || 'L'}
             </button>
           </div>
         </nav>
@@ -1135,7 +1135,7 @@ function Dashboard() {
             <div className="space-y-1.5">
               <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">❤️ EXPLORE TOGETHER</p>
               <div 
-                onClick={() => setActiveTab('couple_beats')}
+                onClick={() => setActiveTab('watch_together')}
                 className="bg-white p-3.5 rounded-3xl border border-rose-100/60 shadow-sm flex items-center justify-between cursor-pointer hover:bg-rose-50/40 transition-all app-touch-active"
               >
                 <div className="flex items-center gap-3">
@@ -1414,7 +1414,10 @@ function Dashboard() {
                       <h4 className="text-xl font-serif font-black text-gray-800">Love-UNO</h4>
                       <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mt-0.5">Fast Paced • Fun</p>
                     </div>
-                    <button className="w-full py-3 bg-gradient-to-r from-amber-400 to-rose-400 text-slate-950 rounded-2xl font-black text-xs shadow-md transition-all active:scale-95">
+                    <button
+                      onClick={() => toast('Love-UNO multiplayer is coming soon! 🌈')}
+                      className="w-full py-3 bg-gradient-to-r from-amber-400 to-rose-400 text-slate-950 rounded-2xl font-black text-xs shadow-md transition-all active:scale-95"
+                    >
                       Draw Four!
                     </button>
                   </div>
@@ -1579,11 +1582,11 @@ function Dashboard() {
             />
           </TabErrorBoundary>
         </div>
-        <div className={activeTab === 'watch_together' ? '' : 'hidden'}>
+        {activeTab === 'watch_together' && (
           <TabErrorBoundary>
             <WatchTogether user={user} roomId={roomId} socket={socket} />
           </TabErrorBoundary>
-        </div>
+        )}
         {activeTab === 'universe' && (
           <Suspense fallback={<TabLoader label="Loading 3D Universe... ✨" />}>
             <UniverseMap user={user} roomId={roomId} socket={socket} />

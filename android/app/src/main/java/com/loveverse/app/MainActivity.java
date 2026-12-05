@@ -114,7 +114,13 @@ public class MainActivity extends BridgeActivity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            request.grant(request.getResources());
+                            android.net.Uri origin = request.getOrigin();
+                            String host = origin != null ? origin.getHost() : null;
+                            if ("love-verse-frontend.vercel.app".equals(host) || "localhost".equals(host)) {
+                                request.grant(request.getResources());
+                            } else {
+                                request.deny();
+                            }
                         }
                     });
                 }
@@ -144,8 +150,11 @@ public class MainActivity extends BridgeActivity {
                 public void run() {
                     WebView wv = bridge != null ? bridge.getWebView() : null;
                     if (wv != null) {
+                        String safeCallType = org.json.JSONObject.quote(callType);
+                        String safeRoomId = org.json.JSONObject.quote(roomId);
+                        String safeCallerId = org.json.JSONObject.quote(callerId);
                         wv.evaluateJavascript(
-                            "window.dispatchEvent(new CustomEvent('love_verse_navigate', { detail: { tab: 'chat', openCall: true, autoAnswer: true, callType: '" + callType + "', roomId: '" + roomId + "', callerId: '" + callerId + "' } }));",
+                            "window.dispatchEvent(new CustomEvent('love_verse_navigate', { detail: { tab: 'chat', openCall: true, autoAnswer: true, callType: " + safeCallType + ", roomId: " + safeRoomId + ", callerId: " + safeCallerId + " } }));",
                             null
                         );
                     }

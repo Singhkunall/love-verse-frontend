@@ -783,7 +783,6 @@ function Chat({
 
   return (
     <>
-      <Toaster position="top-center" />
 
       {/* INCOMING CALL TOP HEADS-UP BANNER — iOS Dynamic Island / WhatsApp Style */}
       {isRingingIn && (

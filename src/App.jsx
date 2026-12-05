@@ -55,30 +55,37 @@ function App() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (Capacitor.isNativePlatform()) {
-      CapacitorApp.addListener('appUrlOpen', async (event) => {
-        console.log('App opened with URL:', event.url);
-        try {
-          await Browser.close().catch(() => {});
-          const urlObj = new URL(event.url);
-          const error = urlObj.searchParams.get('error');
-          if (error) {
-            toast.error('Google Sign-In failed. Please try again!');
-            return;
-          }
-          const token = urlObj.searchParams.get('token');
-          const user = urlObj.searchParams.get('user');
-          if (token && user) {
+    if (!Capacitor.isNativePlatform()) return undefined;
+    let listenerHandle;
+    CapacitorApp.addListener('appUrlOpen', async (event) => {
+      try {
+        await Browser.close().catch(() => {});
+        const urlObj = new URL(event.url);
+        const error = urlObj.searchParams.get('error');
+        if (error) {
+          toast.error('Google Sign-In failed. Please try again!');
+          return;
+        }
+        const token = urlObj.searchParams.get('token');
+        const userRaw = urlObj.searchParams.get('user');
+        if (token && userRaw) {
+          const parsedUser = JSON.parse(userRaw);
+          if (parsedUser && typeof parsedUser === 'object') {
             localStorage.setItem('token', token);
-            localStorage.setItem('user', user);
+            localStorage.setItem('user', JSON.stringify(parsedUser));
             toast.success('Signed in with Google! ❤️');
             navigate('/dashboard');
           }
-        } catch (err) {
-          console.error("Deep link parse error:", err);
         }
-      });
-    }
+      } catch (err) {
+        console.error("Deep link parse error:", err);
+      }
+    }).then((handle) => {
+      listenerHandle = handle;
+    });
+    return () => {
+      listenerHandle?.remove?.();
+    };
   }, [navigate]);
 
   return (
@@ -118,8 +125,8 @@ function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="*" element={<Navigate to="/" replace />} />
           <Route path="/auth-callback" element={<AuthCallback />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
     </AppErrorBoundary>
