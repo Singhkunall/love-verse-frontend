@@ -8,6 +8,7 @@ const Login = () => {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Auto redirect if session token exists
@@ -22,8 +23,6 @@ const Login = () => {
       const token = credentialResponse?.credential;
       if (!token) throw new Error('Google credential not received');
 
-      const decoded = JSON.parse(atob(token.split('.')[1]));
-
       const response = await fetch('https://love-verse-backend.onrender.com/api/auth/google-login', {
         method: 'POST',
         headers: {
@@ -31,9 +30,7 @@ const Login = () => {
           'Accept': 'application/json'
         },
         body: JSON.stringify({
-          name: decoded.name,
-          email: decoded.email,
-          picture: decoded.picture
+          credential: token
         })
       });
 
@@ -54,8 +51,12 @@ const Login = () => {
 
   const handleDirectLogin = async (e) => {
     e.preventDefault();
-    if (!email || !name) {
-      toast.error("Please enter both Name and Email!");
+    if (!email || !name || !password) {
+      toast.error("Please enter Name, Email, and Password!");
+      return;
+    }
+    if (password.length < 6) {
+      toast.error("Password must be at least 6 characters!");
       return;
     }
 
@@ -74,38 +75,27 @@ const Login = () => {
         body: JSON.stringify({
           name: userName,
           email: userEmail,
+          password,
           picture: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(userName)}`
         })
       });
 
-      if (response.ok) {
-        const data = await response.json();
-        localStorage.setItem('token', data.token || 'app_token_' + Date.now());
+      const data = await response.json();
+      if (response.ok && data.token) {
+        localStorage.setItem('token', data.token);
         localStorage.setItem('user', JSON.stringify(data));
         toast.success(`Welcome back, ${data.name}! ✨`, { id: loadId });
         navigate('/dashboard');
         return;
+      } else {
+        toast.error(data.message || 'Login failed! Please check your credentials.', { id: loadId });
       }
     } catch (err) {
-      console.warn("Live backend fetch warning, applying direct session fallback:", err);
+      console.error("Login fetch error:", err);
+      toast.error('Server unreachable. Please try again in a moment!', { id: loadId });
     } finally {
       setIsSubmitting(false);
     }
-
-    // Direct local session fallback
-    const fallbackUser = {
-      _id: "usr_" + Math.random().toString(36).substring(2, 10),
-      name: userName,
-      email: userEmail,
-      avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(userName)}`,
-      role: "partner1",
-      token: "app_sess_" + Date.now()
-    };
-
-    localStorage.setItem('token', fallbackUser.token);
-    localStorage.setItem('user', JSON.stringify(fallbackUser));
-    toast.success(`Welcome to Love-Verse, ${userName}! ❤️`, { id: loadId });
-    navigate('/dashboard');
   };
 
   return (
@@ -254,6 +244,23 @@ const Login = () => {
                 className="w-full bg-transparent px-3 py-2 text-sm text-white placeholder-gray-400 font-medium outline-none"
               />
               <Mail size={18} className="text-gray-500 mr-3 shrink-0" />
+            </div>
+
+            {/* Input 3: Password */}
+            <div className="relative flex items-center bg-[#25103a]/80 border border-pink-500/20 focus-within:border-pink-500 rounded-2xl p-1.5 transition-all">
+              <div className="w-10 h-10 rounded-xl bg-pink-600/30 flex items-center justify-center shrink-0 ml-1">
+                <Lock size={18} className="text-pink-400" />
+              </div>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password (min 6 chars)"
+                required
+                minLength={6}
+                className="w-full bg-transparent px-3 py-2 text-sm text-white placeholder-gray-400 font-medium outline-none"
+              />
+              <Lock size={18} className="text-gray-500 mr-3 shrink-0" />
             </div>
 
             {/* Submit Button */}
