@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Heart, Shield, User, Mail, AlertTriangle, Loader2, Sparkles, LogOut, Check } from 'lucide-react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import API_URL from '../utils/config';
 
 function SettingsModal({ isOpen, onClose, user, onPartnerUnlinked, onLogout }) {
   const [confirmUnlink, setConfirmUnlink] = useState(false);
@@ -18,7 +19,7 @@ function SettingsModal({ isOpen, onClose, user, onPartnerUnlinked, onLogout }) {
   const handleUnlink = async () => {
     setLoading(true);
     try {
-      const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/unlink`, {
+      const res = await axios.post(`${API_URL}/api/auth/unlink`, {
         userId: user._id || user.id
       });
       toast.success(res.data.message || "Partner unlinked successfully.");

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { Mic, MicOff, Play, Pause, Heart, Send, Trash2 } from 'lucide-react';
+import API_URL from '../utils/config';
 
 function VoiceNotes({ user, roomId, socket }) {
     const [voiceNotes, setVoiceNotes] = useState([]);
@@ -44,7 +45,7 @@ function VoiceNotes({ user, roomId, socket }) {
 
     const fetchVoiceNotes = async () => {
         try {
-            const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/voice-notes/${roomId}`);
+            const res = await axios.get(`${API_URL}/api/voice-notes/${roomId}`);
             setVoiceNotes(res.data);
         } catch (err) {
             console.error("Voice notes fetch error:", err);
@@ -105,7 +106,7 @@ function VoiceNotes({ user, roomId, socket }) {
             reader.onloadend = async () => {
                 const base64Audio = reader.result;
 
-                const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/voice-notes/upload`, {
+                const res = await axios.post(`${API_URL}/api/voice-notes/upload`, {
                     roomId,
                     senderId: userId,
                     senderName: user.name,
@@ -147,7 +148,7 @@ function VoiceNotes({ user, roomId, socket }) {
 
             // Mark as heard
             if (!voiceNotes.find(vn => vn._id === id)?.isHeard) {
-                axios.put(`${import.meta.env.VITE_API_URL}/api/voice-notes/heard/${id}`);
+                axios.put(`${API_URL}/api/voice-notes/heard/${id}`);
                 setVoiceNotes(prev => prev.map(vn =>
                     vn._id === id ? { ...vn, isHeard: true } : vn
                 ));
@@ -159,7 +160,7 @@ function VoiceNotes({ user, roomId, socket }) {
 
     const handleReaction = async (id, reaction) => {
         try {
-            await axios.put(`${import.meta.env.VITE_API_URL}/api/voice-notes/react/${id}`, { reaction });
+            await axios.put(`${API_URL}/api/voice-notes/react/${id}`, { reaction });
             socket.emit("voice_note_reaction", { roomId, noteId: id, reaction });
             setVoiceNotes(prev => prev.map(vn =>
                 vn._id === id ? { ...vn, reaction } : vn
@@ -181,7 +182,7 @@ function VoiceNotes({ user, roomId, socket }) {
 
     const handleDelete = async (id) => {
         try {
-            await axios.delete(`${import.meta.env.VITE_API_URL}/api/voice-notes/${id}`);
+            await axios.delete(`${API_URL}/api/voice-notes/${id}`);
             setVoiceNotes(prev => prev.filter(vn => vn._id !== id));
             toast.success("Voice note deleted!");
         } catch (err) {

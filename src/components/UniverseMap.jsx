@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { Plus, X, Heart, Plane, Star, Moon, Sparkles, MapPin, Search, Compass, Eye, Trash2, Camera, Navigation, Layers, Globe as GlobeIcon, Map } from 'lucide-react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import API_URL from '../utils/config';
 import 'leaflet/dist/leaflet.css';
 
 const PIN_TYPES = [
@@ -121,7 +122,7 @@ export default function UniverseMap({ user, roomId, socket }) {
   // Fetch Pins from Backend
   const fetchPins = async () => {
     try {
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/universe/${roomId}`);
+      const res = await axios.get(`${API_URL}/api/universe/${roomId}`);
       setPins(res.data);
       const countriesCount = new Set(res.data.map(p => p.country || 'Unknown')).size;
       const dreamsCount = res.data.filter(p => p.type === 'dream').length;
@@ -429,7 +430,7 @@ export default function UniverseMap({ user, roomId, socket }) {
     const loadId = toast.loading("Locking Memory in Universe...");
 
     try {
-      await axios.post(`${import.meta.env.VITE_API_URL}/api/universe/add`, {
+      await axios.post(`${API_URL}/api/universe/add`, {
         ...newPin,
         roomId,
         addedBy: user._id || user.id
@@ -456,7 +457,7 @@ export default function UniverseMap({ user, roomId, socket }) {
   // Delete Pin
   const handleDeletePin = async (id) => {
     try {
-      await axios.delete(`${import.meta.env.VITE_API_URL}/api/universe/${id}`);
+      await axios.delete(`${API_URL}/api/universe/${id}`);
       toast.success("Pin removed!");
       setSelectedPin(null);
       fetchPins();

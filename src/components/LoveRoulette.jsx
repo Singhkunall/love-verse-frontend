@@ -3,6 +3,7 @@ import { motion, useAnimation } from 'framer-motion';
 import { RotateCw, Star, Gift, Music, Camera, Heart, CheckCircle, Zap, Upload, Image } from 'lucide-react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import API_URL from '../utils/config';
 
 const tasks = [
   { text: "Send a 1-min Voice Note 🎙️", icon: <Music size={20}/>, difficulty: 'Easy', xp: 30 },
@@ -12,8 +13,6 @@ const tasks = [
   { text: "Sing 2 lines of any song 🎵", icon: <Star size={20}/>, difficulty: 'Medium', xp: 50 },
   { text: "Plan a date for next weekend 🗓️", icon: <RotateCw size={20}/>, difficulty: 'Medium', xp: 50 }
 ];
-
-const API_URL = import.meta.env.VITE_API_URL || 'https://love-verse-backend.onrender.com';
 
 function LoveRoulette({ user, roomId, socket }) {
   const [spinning, setSpinning] = useState(false);
@@ -89,7 +88,7 @@ function LoveRoulette({ user, roomId, socket }) {
     }
     setCompleting(true);
     try {
-      await axios.post(`${import.meta.env.VITE_API_URL}/api/roulette/complete`, {
+      await axios.post(`${API_URL}/api/roulette/complete`, {
         roomId,
         userId: user._id || user.id,
         proofImage

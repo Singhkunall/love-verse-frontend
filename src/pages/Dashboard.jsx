@@ -1,32 +1,36 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, lazy, Suspense } from 'react';
 import { Heart, LogOut, User, UserPlus, Clock, Calendar as CalendarIcon, Sparkles, Image as ImageIcon, Plus, Trash2, Zap, Gamepad2, Star, ListTodo, CheckCircle2, Circle, ChevronRight, Radio, Touchpad, PlaySquare, MessageSquare, Bell, Lock, Trophy, Shield, Settings, Camera, X } from 'lucide-react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import Chat from '../components/Chat';
-import TypingRace from '../components/TypingRace';
-import FastestFinger from '../components/FastestFinger';
-import MemoryPairs from '../components/MemoryPairs';
-import ChessGame from '../components/ChessGame';
-import Wishlist from '../components/Wishlist';
-import Calendar from '../components/Calendar';
 import Sidebar from '../components/Sidebar'; // NAYA: Sidebar Import
 import io from 'socket.io-client';
 import FloatingHearts from '../components/FloatingHearts'; // NAYA: Import FloatingHearts
-import LoveRoulette from '../components/LoveRoulette';
 import WatchTogether from '../components/WatchTogether';
-import Ludo from '../components/Ludo';
-import UniverseMap from '../components/UniverseMap';
-import VirtualTouch from '../components/VirtualTouch';
 import NotificationCenter from '../components/NotificationCenter';
 import SecurityLock from '../components/SecurityLock';
 import AnniversaryModal from '../components/AnniversaryModal';
-import LoveDoodleBoard from '../components/LoveDoodleBoard';
 import MediaLightbox from '../components/MediaLightbox';
 import SettingsModal from '../components/SettingsModal';
 import WidgetSnapModal from '../components/WidgetSnapModal';
 import { mobileService } from '../utils/mobileService';
 import API_URL from '../utils/config';
 import { compressImage } from '../utils/imageCompressor';
+
+// Code-split heavy secondary tabs & games to reduce initial bundle size
+const TypingRace = lazy(() => import('../components/TypingRace'));
+const FastestFinger = lazy(() => import('../components/FastestFinger'));
+const MemoryPairs = lazy(() => import('../components/MemoryPairs'));
+const ChessGame = lazy(() => import('../components/ChessGame'));
+const Wishlist = lazy(() => import('../components/Wishlist'));
+const Calendar = lazy(() => import('../components/Calendar'));
+const LoveRoulette = lazy(() => import('../components/LoveRoulette'));
+const Ludo = lazy(() => import('../components/Ludo'));
+const UniverseMap = lazy(() => import('../components/UniverseMap'));
+const VirtualTouch = lazy(() => import('../components/VirtualTouch'));
+const LoveDoodleBoard = lazy(() => import('../components/LoveDoodleBoard'));
+const CoupleBeats = lazy(() => import('../components/CoupleBeats'));
+const CoupleQuiz = lazy(() => import('../components/CoupleQuiz'));
 
 const socket = io.connect(API_URL);
 
@@ -96,6 +100,9 @@ function Dashboard() {
       localStorage.setItem('love_verse_notifs', JSON.stringify(notifs.slice(0, 50)));
     } catch (e) {}
   }, [notifs]);
+  const [isPinLocked, setIsPinLocked] = useState(() =>
+    Boolean(localStorage.getItem('user_pin_hash') || localStorage.getItem('user_pin'))
+  );
   const [showSecurityLock, setShowSecurityLock] = useState(false);
   const [showAnniversaryModal, setShowAnniversaryModal] = useState(false);
   const [showWidgetSnapModal, setShowWidgetSnapModal] = useState(false);
@@ -190,7 +197,7 @@ function Dashboard() {
 
   const toggleTask = async (id, currentStatus) => {
     try {
-      await axios.put(`${import.meta.env.VITE_API_URL}/api/routine/toggle/${id}`, { completed: !currentStatus });
+      await axios.put(`${API_URL}/api/routine/toggle/${id}`, { completed: !currentStatus });
       socket.emit("update_task", { roomId });
       fetchTasks();
     } catch (err) { toast.error("Update failed"); }
@@ -208,7 +215,7 @@ function Dashboard() {
   const fetchUserProfile = async () => {
     try {
       const currentId = user._id || user.id;
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/auth/profile/${currentId}`);
+      const res = await axios.get(`${API_URL}/api/auth/profile/${currentId}`);
       setUser(res.data);
       localStorage.setItem('user', JSON.stringify(res.data));
       if (res.data.anniversaryDate) calculateDays(res.data.anniversaryDate);
@@ -224,7 +231,7 @@ function Dashboard() {
 
   const handleMoodUpdate = async (newMood) => {
     try {
-      await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/update-mood`, { userId: user._id || user.id, mood: newMood });
+      await axios.post(`${API_URL}/api/auth/update-mood`, { userId: user._id || user.id, mood: newMood });
       toast.success(`Mood: ${newMood}`);
       fetchUserProfile();
       // Real-time partner ko notify karo
@@ -242,7 +249,7 @@ function Dashboard() {
     if (!tempDate) return toast.error("Date choose karo!");
     const loadingToast = toast.loading("Saving...");
     try {
-      await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/update-anniversary`, { userId: user._id || user.id, date: tempDate });
+      await axios.post(`${API_URL}/api/auth/update-anniversary`, { userId: user._id || user.id, date: tempDate });
       toast.success("Date Locked!", { id: loadingToast });
       fetchUserProfile(); setShowInput(false);
       socket.emit("anniversary_updated", { roomId, partnerId });
@@ -289,7 +296,7 @@ function Dashboard() {
             toast.dismiss(t.id);
             const deleteToast = toast.loading("Deleting...");
             try {
-              await axios.delete(`${import.meta.env.VITE_API_URL}/api/auth/delete-memory/${id}`);
+              await axios.delete(`${API_URL}/api/auth/delete-memory/${id}`);
               toast.success("Deleted!", { id: deleteToast });
               fetchMemories();
             } catch (err) { toast.error("Fail!", { id: deleteToast }); }
@@ -493,7 +500,7 @@ function Dashboard() {
     // NAYA: Offline nudge check logic
     const checkOfflineNudges = async () => {
       try {
-        const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/auth/check-nudges/${userId}`);
+        const res = await axios.get(`${API_URL}/api/auth/check-nudges/${userId}`);
         if (res.data.length > 0) {
           triggerHearts();
           toast("Partner ne aapki absence mein Hug bheja tha! 🤗❤️", { icon: '💖' });
@@ -505,7 +512,7 @@ function Dashboard() {
     // Presence Check & Listeners
     if (partnerId) {
       socket.emit("check_presence", partnerId);
-      axios.get(`${import.meta.env.VITE_API_URL}/api/auth/presence/${partnerId}`)
+      axios.get(`${API_URL}/api/auth/presence/${partnerId}`)
         .then(res => {
           if (res.data?.isOnline !== undefined) {
             setIsPartnerOnline(Boolean(res.data.isOnline));
@@ -568,7 +575,7 @@ function Dashboard() {
       });
 
       // 2. Save to DB (For Offline Support)
-      await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/send-nudge`, {
+      await axios.post(`${API_URL}/api/auth/send-nudge`, {
         senderId: userId,
         receiverId: partnerId,
         roomId: roomId
@@ -585,7 +592,7 @@ function Dashboard() {
     if (!partnerEmail) return toast.error("Partner ka email daalo!");
     const loadId = toast.loading("Connecting...");
     try {
-      const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/connect`, {
+      const res = await axios.post(`${API_URL}/api/auth/connect`, {
         userId: userId,
         partnerEmail: partnerEmail
       });
@@ -603,7 +610,7 @@ function Dashboard() {
     reader.readAsDataURL(file);
     reader.onloadend = async () => {
       try {
-        const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/update-avatar`, {
+        const res = await axios.post(`${API_URL}/api/auth/update-avatar`, {
           userId,
           avatar: reader.result
         });
@@ -779,9 +786,13 @@ function Dashboard() {
 
         {/* Security Passcode Modal */}
         <SecurityLock
-          isOpen={showSecurityLock}
+          isOpen={isPinLocked || showSecurityLock}
+          requireUnlock={isPinLocked}
           onClose={() => setShowSecurityLock(false)}
-          onUnlock={() => setShowSecurityLock(false)}
+          onUnlock={() => {
+            setIsPinLocked(false);
+            setShowSecurityLock(false);
+          }}
         />
 
         {/* Home Screen Widget Snap Modal */}
@@ -1244,6 +1255,7 @@ function Dashboard() {
         {/* --- GAMES TAB --- */}
         {activeTab === 'games' && (
           <div className="max-w-6xl mx-auto w-full pb-20 px-4">
+            <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading Game... 🎮</div>}>
             {currentGame === 'typing' ? (
               <TypingRace user={user} roomId={roomId} onBack={() => setCurrentGame(null)} />
             ) : currentGame === 'reaction' ? (
@@ -1390,22 +1402,31 @@ function Dashboard() {
                 </div>
               </div>
             )}
+            </Suspense>
           </div>
         )}
 
         {activeTab === 'roulette' && (
           <div className="max-w-2xl mx-auto w-full animate-in fade-in slide-in-from-right-4 duration-500">
-            <LoveRoulette user={user} roomId={roomId} socket={socket} />
+            <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading Roulette... 🎡</div>}>
+              <LoveRoulette user={user} roomId={roomId} socket={socket} />
+            </Suspense>
           </div>
         )}
 
 
         {activeTab === 'wishlist' && (
           <div className="max-w-6xl mx-auto w-full animate-in fade-in slide-in-from-right-4 duration-500">
-            <Wishlist user={user} roomId={roomId} />
+            <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading Wishlist... 🎁</div>}>
+              <Wishlist user={user} roomId={roomId} />
+            </Suspense>
           </div>
         )}
-        {activeTab === 'calendar' && <Calendar user={user} roomId={roomId} socket={socket} />}
+        {activeTab === 'calendar' && (
+          <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading Calendar... 📅</div>}>
+            <Calendar user={user} roomId={roomId} socket={socket} />
+          </Suspense>
+        )}
 
         {activeTab === 'memories_tab' && (
           <div className="space-y-6 pb-20 animate-in fade-in slide-in-from-right-4 duration-500 px-4">
@@ -1475,13 +1496,19 @@ function Dashboard() {
           </TabErrorBoundary>
         </div>
         {activeTab === 'universe' && (
-          <UniverseMap user={user} roomId={roomId} socket={socket} />
+          <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading 3D Universe... ✨</div>}>
+            <UniverseMap user={user} roomId={roomId} socket={socket} />
+          </Suspense>
         )}
         {activeTab === 'couple_beats' && (
-          <CoupleBeats user={user} roomId={roomId} socket={socket} />
+          <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading Couple Beats... 🎵</div>}>
+            <CoupleBeats user={user} roomId={roomId} socket={socket} />
+          </Suspense>
         )}
         {activeTab === 'virtual_touch' && (
-          <VirtualTouch user={user} roomId={roomId} socket={socket} />
+          <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading Virtual Touch... 💫</div>}>
+            <VirtualTouch user={user} roomId={roomId} socket={socket} />
+          </Suspense>
         )}
       </main>
 
