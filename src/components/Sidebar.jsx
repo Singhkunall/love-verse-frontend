@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Heart, Home, MessageCircle, Zap, Image as ImageIcon, Calendar as CalendarIcon, Gamepad2, ShoppingBag, LogOut, RotateCw, Menu, X, PlaySquare, Globe, Trophy, Radio, Touchpad, Settings } from 'lucide-react';
+import { Heart, Home, MessageCircle, Zap, Image as ImageIcon, Calendar as CalendarIcon, Gamepad2, ShoppingBag, LogOut, RotateCw, Menu, X, PlaySquare, Globe, Trophy, Radio, Touchpad, Settings, Lock } from 'lucide-react';
 function SidebarBtn({ icon, label, active, onClick, badge, isPro }) {
     return (
         <button
@@ -32,7 +32,7 @@ function SidebarBtn({ icon, label, active, onClick, badge, isPro }) {
 }
 
 // Mobile bottom nav button
-function BottomNavBtn({ icon, label, active, onClick, badge }) {
+function BottomNavBtn({ icon, label, active, onClick, badge, isPro }) {
     return (
         <button
             onClick={onClick}
@@ -41,6 +41,9 @@ function BottomNavBtn({ icon, label, active, onClick, badge }) {
         >
             <div className={`p-1.5 rounded-xl transition-all relative ${active ? 'bg-rose-50' : ''}`}>
                 {icon}
+                {isPro && (
+                    <span className="absolute -top-1 -right-1 text-[9px] leading-none" title="Love-Verse Plus">👑</span>
+                )}
                 {badge > 0 && !active && (
                     <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-md animate-pulse">
                         {badge > 9 ? '9+' : badge}
@@ -52,7 +55,7 @@ function BottomNavBtn({ icon, label, active, onClick, badge }) {
     );
 }
 
-const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSendAnniversaryToast, unreadChatCount = 0, onOpenSettings, isPremium = false }) => {
+const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSendAnniversaryToast, unreadChatCount = 0, onOpenSettings, onOpenLock, isPremium = false }) => {
     const glassStyle = "bg-white/70 backdrop-blur-2xl border border-white/50 shadow-xl";
     const [isNudging, setIsNudging] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -143,7 +146,7 @@ const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSen
             <div className="lg:hidden fixed bottom-2 left-3 right-3 z-50 pointer-events-auto">
                 <div className="bg-white/95 backdrop-blur-2xl border border-rose-100/90 rounded-full px-3 py-1 shadow-[0_10px_35px_rgba(244,63,94,0.12)] flex items-center justify-around">
                     <BottomNavBtn icon={<Home size={20} />} label="Home" active={activeTab === 'home'} onClick={() => { setActiveTab('home'); setMobileMenuOpen(false); }} />
-                    <BottomNavBtn icon={<PlaySquare size={20} />} label="Watch" active={activeTab === 'watch_together'} onClick={() => { setActiveTab('watch_together'); setMobileMenuOpen(false); }} />
+                    <BottomNavBtn icon={<PlaySquare size={20} />} label="Watch" active={activeTab === 'watch_together'} onClick={() => { setActiveTab('watch_together'); setMobileMenuOpen(false); }} isPro={!isPremium} />
 
                     {/* Elevated Pink Heart Center Hug Action Button */}
                     <button
@@ -193,9 +196,9 @@ const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSen
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                                     {[
-                                        { icon: <PlaySquare size={18} className="text-rose-500" />, label: "Watch Together", desc: "Sync movies & shows live", tab: 'watch_together' },
-                                        { icon: <Radio size={18} className="text-amber-500" />, label: "Beats Radio", desc: "Listen to the same song", tab: 'couple_beats' },
-                                        { icon: <Touchpad size={18} className="text-rose-500" />, label: "Virtual Touch", desc: "Touch the canvas together", tab: 'virtual_touch' },
+                                        { icon: <PlaySquare size={18} className="text-rose-500" />, label: "Watch Together", desc: "Sync movies & shows live", tab: 'watch_together', pro: true },
+                                        { icon: <Radio size={18} className="text-amber-500" />, label: "Beats Radio", desc: "Listen to the same song", tab: 'couple_beats', pro: true },
+                                        { icon: <Touchpad size={18} className="text-rose-500" />, label: "Virtual Touch", desc: "Touch the canvas together", tab: 'virtual_touch', pro: true },
                                     ].map((item) => (
                                         <button
                                             key={item.tab}
@@ -209,7 +212,12 @@ const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSen
                                                 {item.icon}
                                             </div>
                                             <div className="min-w-0 flex-1">
-                                                <h5 className="text-xs font-black text-gray-800 leading-tight">{item.label}</h5>
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <h5 className="text-xs font-black text-gray-800 leading-tight">{item.label}</h5>
+                                                    {item.pro && !isPremium && (
+                                                        <span className="px-1.5 py-0.5 text-[8px] font-black bg-amber-100 text-amber-700 rounded-full shrink-0">👑 PRO</span>
+                                                    )}
+                                                </div>
                                                 <p className="text-[9px] text-gray-400 font-medium truncate mt-0.5">{item.desc}</p>
                                             </div>
                                         </button>
@@ -283,15 +291,26 @@ const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSen
 
                         {/* Account Settings & Logout */}
                         <div className="pt-3 border-t border-rose-100/80 space-y-2">
-                            <button
-                                onClick={() => {
-                                    setMobileMenuOpen(false);
-                                    onOpenSettings?.();
-                                }}
-                                className="w-full py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 rounded-2xl font-bold text-xs transition-all flex items-center justify-center gap-2 active:scale-95 shadow-sm"
-                            >
-                                <Settings size={15} /> Account & Sanctuary Settings
-                            </button>
+                            <div className="grid grid-cols-2 gap-2">
+                                <button
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        onOpenLock?.();
+                                    }}
+                                    className="py-2.5 bg-white hover:bg-rose-50 text-gray-700 border border-rose-100 rounded-2xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 active:scale-95 shadow-sm"
+                                >
+                                    <Lock size={14} className="text-rose-500" /> App PIN Lock
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        onOpenSettings?.();
+                                    }}
+                                    className="py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 rounded-2xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 active:scale-95 shadow-sm"
+                                >
+                                    <Settings size={14} /> Settings
+                                </button>
+                            </div>
                             <button
                                 onClick={() => {
                                     handleLogout();

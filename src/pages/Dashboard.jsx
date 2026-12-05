@@ -63,6 +63,16 @@ class TabErrorBoundary extends React.Component {
   }
 }
 
+const TabLoader = ({ label = 'Loading...' }) => (
+  <div className="py-24 flex flex-col items-center justify-center gap-3 animate-in fade-in">
+    <div className="relative w-12 h-12 flex items-center justify-center">
+      <div className="absolute inset-0 rounded-full border-2 border-rose-200 border-t-rose-500 animate-spin" />
+      <Heart size={18} className="text-rose-500 fill-rose-500 animate-pulse" />
+    </div>
+    <p className="text-xs font-black text-rose-500 tracking-wide">{label}</p>
+  </div>
+);
+
 function Dashboard() {
   const glassStyle = "bg-white/70 backdrop-blur-2xl border border-white/50 shadow-xl";
   const [user, setUser] = useState(() => {
@@ -763,12 +773,13 @@ function Dashboard() {
         onSendAnniversaryToast={handleSendAnniversaryToast}
         unreadChatCount={unreadChatCount}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenLock={() => setShowSecurityLock(true)}
         isPremium={isPremium}
       />
 
-      <main className="flex-1 flex flex-col gap-6 overflow-y-auto">
+      <main className="flex-1 flex flex-col gap-5 md:gap-6 overflow-y-auto">
         {/* --- TOP NAVBAR HEADER --- */}
-        <nav className={`${glassStyle} p-3.5 px-5 md:px-8 rounded-[2.2rem] flex justify-between items-center z-20`}>
+        <nav className={`${glassStyle} p-3 px-4 md:p-3.5 md:px-8 rounded-3xl md:rounded-[2.2rem] flex justify-between items-center z-20`}>
           {/* Mobile App Branding */}
           <div className="lg:hidden">
             <p className="text-[11px] font-bold text-gray-500">Hello, {user?.name || 'Kunal'} 👋</p>
@@ -828,36 +839,31 @@ function Dashboard() {
               <Camera size={18} />
             </button>
 
-            {/* 2. Security Lock */}
+            {/* 2. Security Lock (Desktop — on Mobile available in Hub drawer) */}
             <button
               onClick={() => setShowSecurityLock(true)}
-              className="p-2.5 rounded-full bg-white hover:bg-rose-50 text-gray-700 hover:text-rose-500 border border-rose-100/80 shadow-sm transition-all active:scale-95 flex items-center justify-center"
+              className="hidden lg:flex p-2.5 rounded-full bg-white hover:bg-rose-50 text-gray-700 hover:text-rose-500 border border-rose-100/80 shadow-sm transition-all active:scale-95 items-center justify-center"
               title="Security PIN Lock"
             >
               <Lock size={18} />
             </button>
 
-            {/* 3. Sanctuary Settings */}
+            {/* 3. Sanctuary Settings (Desktop — on Mobile tap Avatar or Hub drawer) */}
             <button
               onClick={() => setIsSettingsOpen(true)}
-              className="p-2.5 rounded-full bg-white hover:bg-rose-50 text-gray-700 hover:text-rose-500 border border-rose-100/80 shadow-sm transition-all active:scale-95 flex items-center justify-center"
+              className="hidden lg:flex p-2.5 rounded-full bg-white hover:bg-rose-50 text-gray-700 hover:text-rose-500 border border-rose-100/80 shadow-sm transition-all active:scale-95 items-center justify-center"
               title="Sanctuary Settings"
             >
               <Settings size={18} />
             </button>
 
-            {/* 3. User Avatar Initials Pill */}
-            <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-pink-600 to-rose-500 text-white font-black text-xs flex items-center justify-center border-2 border-white shadow-md lg:hidden">
-              {user?.name?.charAt(0) || 'K'}
-            </div>
-
-            {/* 4. Logout Button */}
-            <button 
-              onClick={handleLogout} 
-              className="p-2.5 rounded-full bg-white hover:bg-rose-50 text-gray-400 hover:text-rose-500 border border-rose-100/80 shadow-sm transition-all active:scale-95 flex items-center justify-center lg:hidden"
-              title="Logout"
+            {/* 3. User Avatar Initials Pill (Mobile: opens Settings) */}
+            <button
+              onClick={() => setIsSettingsOpen(true)}
+              className="w-9 h-9 rounded-full bg-gradient-to-tr from-pink-600 to-rose-500 text-white font-black text-xs flex items-center justify-center border-2 border-white shadow-md lg:hidden active:scale-95 transition-transform"
+              title="Account & Settings"
             >
-              <LogOut size={18} />
+              {user?.name?.charAt(0) || 'K'}
             </button>
           </div>
         </nav>
@@ -1341,7 +1347,7 @@ function Dashboard() {
         {/* --- GAMES TAB --- */}
         {activeTab === 'games' && (
           <div className="max-w-6xl mx-auto w-full pb-20 px-4">
-            <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading Game... 🎮</div>}>
+            <Suspense fallback={<TabLoader label="Loading Game... 🎮" />}>
             {currentGame === 'typing' ? (
               <TypingRace user={user} roomId={roomId} onBack={() => setCurrentGame(null)} />
             ) : currentGame === 'reaction' ? (
@@ -1494,7 +1500,7 @@ function Dashboard() {
 
         {activeTab === 'roulette' && (
           <div className="max-w-2xl mx-auto w-full animate-in fade-in slide-in-from-right-4 duration-500">
-            <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading Roulette... 🎡</div>}>
+            <Suspense fallback={<TabLoader label="Loading Love Roulette... 🎡" />}>
               <LoveRoulette user={user} roomId={roomId} socket={socket} />
             </Suspense>
           </div>
@@ -1503,13 +1509,13 @@ function Dashboard() {
 
         {activeTab === 'wishlist' && (
           <div className="max-w-6xl mx-auto w-full animate-in fade-in slide-in-from-right-4 duration-500">
-            <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading Wishlist... 🎁</div>}>
+            <Suspense fallback={<TabLoader label="Loading Wishlist... 🎁" />}>
               <Wishlist user={user} roomId={roomId} />
             </Suspense>
           </div>
         )}
         {activeTab === 'calendar' && (
-          <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading Calendar... 📅</div>}>
+          <Suspense fallback={<TabLoader label="Loading Love Calendar... 📅" />}>
             <Calendar user={user} roomId={roomId} socket={socket} />
           </Suspense>
         )}
@@ -1582,17 +1588,17 @@ function Dashboard() {
           </TabErrorBoundary>
         </div>
         {activeTab === 'universe' && (
-          <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading 3D Universe... ✨</div>}>
+          <Suspense fallback={<TabLoader label="Loading 3D Universe... ✨" />}>
             <UniverseMap user={user} roomId={roomId} socket={socket} />
           </Suspense>
         )}
         {activeTab === 'couple_beats' && (
-          <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading Couple Beats... 🎵</div>}>
+          <Suspense fallback={<TabLoader label="Loading Couple Beats... 🎵" />}>
             <CoupleBeats user={user} roomId={roomId} socket={socket} />
           </Suspense>
         )}
         {activeTab === 'virtual_touch' && (
-          <Suspense fallback={<div className="py-20 text-center text-xs font-bold text-rose-400">Loading Virtual Touch... 💫</div>}>
+          <Suspense fallback={<TabLoader label="Loading Virtual Touch... 💫" />}>
             <VirtualTouch user={user} roomId={roomId} socket={socket} />
           </Suspense>
         )}
