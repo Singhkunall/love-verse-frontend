@@ -19,6 +19,25 @@ const Login = () => {
     if (token) navigate('/dashboard');
   }, [navigate]);
 
+  // Listen for native Android Google Sign-In picker result
+  useEffect(() => {
+    const handleNativeGoogleToken = async (e) => {
+      const { idToken, errorCode } = e.detail || {};
+      if (idToken) {
+        await handleGoogleSuccess({ credential: idToken });
+      } else if (errorCode !== undefined) {
+        // 12501 = user cancelled; 10 = SHA-1 mismatch (fallback to Chrome Custom Tab)
+        if (errorCode === 12501) {
+          toast('Google Sign-In cancelled');
+        } else {
+          openBrowserGoogleOAuth();
+        }
+      }
+    };
+    window.addEventListener('love_verse_google_token', handleNativeGoogleToken);
+    return () => window.removeEventListener('love_verse_google_token', handleNativeGoogleToken);
+  }, []);
+
   const handleGoogleSuccess = async (credentialResponse) => {
     const loadId = toast.loading('Signing into Love-Verse... ❤️');
     try {
@@ -51,7 +70,7 @@ const Login = () => {
     }
   };
 
-  const handleNativeGoogleLogin = async () => {
+  const openBrowserGoogleOAuth = async () => {
     const clientId = '36124091072-k7t809qm7ttdvjf0c306qmblbvlqo622.apps.googleusercontent.com';
     const redirectUri = encodeURIComponent('https://love-verse-backend.onrender.com/api/auth/google-callback');
     const scope = encodeURIComponent('openid email profile');
@@ -61,6 +80,14 @@ const Login = () => {
     } catch (err) {
       console.error('Browser Google OAuth error:', err);
       toast.error('Could not open Google Sign-In');
+    }
+  };
+
+  const handleNativeGoogleLogin = async () => {
+    if (typeof window !== 'undefined' && window.LoveVerseGoogleAuth?.signIn) {
+      window.LoveVerseGoogleAuth.signIn();
+    } else {
+      await openBrowserGoogleOAuth();
     }
   };
 

@@ -14,9 +14,17 @@ import android.webkit.WebView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
+import com.google.android.gms.auth.api.signin.GoogleSignIn;
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+import com.google.android.gms.auth.api.signin.GoogleSignInClient;
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.tasks.Task;
 
 public class MainActivity extends BridgeActivity {
     private static final int PERMISSION_REQUEST_CODE = 1234;
+    private static final int RC_GOOGLE_SIGN_IN = 9001;
+    private GoogleSignInClient googleSignInClient;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -77,6 +85,28 @@ public class MainActivity extends BridgeActivity {
                     return -1;
                 }
             }, "LoveVerseWidget");
+
+            GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(getString(R.string.server_client_id))
+                .requestEmail()
+                .build();
+            googleSignInClient = GoogleSignIn.getClient(this, gso);
+
+            webView.addJavascriptInterface(new Object() {
+                @android.webkit.JavascriptInterface
+                public void signIn() {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (googleSignInClient != null) {
+                                googleSignInClient.signOut().addOnCompleteListener(task -> {
+                                    startActivityForResult(googleSignInClient.getSignInIntent(), RC_GOOGLE_SIGN_IN);
+                                });
+                            }
+                        }
+                    });
+                }
+            }, "LoveVerseGoogleAuth");
 
             webView.setWebChromeClient(new com.getcapacitor.BridgeWebChromeClient(this.bridge) {
                 @Override
@@ -171,6 +201,34 @@ public class MainActivity extends BridgeActivity {
 
             if (needRequest) {
                 ActivityCompat.requestPermissions(this, permissions, PERMISSION_REQUEST_CODE);
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == RC_GOOGLE_SIGN_IN) {
+            Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
+            WebView wv = bridge != null ? bridge.getWebView() : null;
+            try {
+                GoogleSignInAccount account = task.getResult(ApiException.class);
+                String idToken = account != null ? account.getIdToken() : null;
+                if (wv != null && idToken != null) {
+                    final String safeToken = idToken.replace("'", "");
+                    wv.post(() -> wv.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('love_verse_google_token', { detail: { idToken: '" + safeToken + "' } }));",
+                        null
+                    ));
+                }
+            } catch (ApiException e) {
+                final int code = e.getStatusCode();
+                if (wv != null) {
+                    wv.post(() -> wv.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('love_verse_google_token', { detail: { errorCode: " + code + " } }));",
+                        null
+                    ));
+                }
             }
         }
     }
