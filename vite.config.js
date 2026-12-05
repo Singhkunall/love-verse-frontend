@@ -8,4 +8,15 @@ export default defineConfig({
     react(),
     tailwindcss(), // Isse Tailwind 4 ekdum smooth chalta hai
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          'rtc-vendor': ['agora-rtc-sdk-ng', 'socket.io-client', 'peerjs'],
+          'ui-vendor': ['framer-motion', 'lucide-react', 'react-hot-toast'],
+        },
+      },
+    },
+  },
 })

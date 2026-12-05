@@ -5,10 +5,10 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import Login from './pages/Login';
-import Register from './pages/Register';
-import Dashboard from './pages/Dashboard';
-import AuthCallback from './pages/AuthCallback';
 
+const Register = lazy(() => import('./pages/Register'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const AuthCallback = lazy(() => import('./pages/AuthCallback'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const TermsOfService = lazy(() => import('./pages/TermsOfService'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
@@ -84,7 +84,19 @@ function App() {
   return (
     <AppErrorBoundary>
       <Toaster position="top-center" />
-      <Suspense fallback={<div className="min-h-screen bg-[#0b0314] flex items-center justify-center text-pink-400 text-xs font-bold">Loading...</div>}>
+      <Suspense
+        fallback={
+          <div
+            className={`min-h-screen flex items-center justify-center text-xs font-semibold ${
+              Capacitor.isNativePlatform()
+                ? 'bg-[#0B0314] text-rose-400'
+                : 'bg-[#F8F9FC] text-[#E6325E]'
+            }`}
+          >
+            Loading...
+          </div>
+        }
+      >
         <Routes>
           <Route path="/" element={<Login />} />
           <Route path="/register" element={<Register />} />
