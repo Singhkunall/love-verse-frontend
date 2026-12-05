@@ -369,22 +369,11 @@ const Login = () => {
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="login-password" className="block text-xs font-semibold text-gray-700">
-                    Password
-                  </label>
-                  {authMode === 'signin' && (
-                    <button
-                      type="button"
-                      onClick={() => setForgotNotice((prev) => !prev)}
-                      className="text-xs font-semibold text-rose-600 hover:text-rose-700 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-                    >
-                      Forgot password?
-                    </button>
-                  )}
-                </div>
-                <div className="relative">
+              <div className="grid grid-cols-[1fr_auto] items-center gap-y-1.5">
+                <label htmlFor="login-password" className="order-1 block text-xs font-semibold text-gray-700">
+                  Password
+                </label>
+                <div className="relative order-3 col-span-2">
                   <input
                     id="login-password"
                     type={showPassword ? 'text' : 'password'}
@@ -407,6 +396,15 @@ const Login = () => {
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
+                {authMode === 'signin' && (
+                  <button
+                    type="button"
+                    onClick={() => setForgotNotice((prev) => !prev)}
+                    className="order-2 justify-self-end text-xs font-semibold text-rose-600 hover:text-rose-700 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                  >
+                    Forgot password?
+                  </button>
+                )}
               </div>
 
               {forgotNotice && authMode === 'signin' && (
