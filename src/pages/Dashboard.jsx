@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, lazy, Suspense } from 'react';
-import { Heart, LogOut, User, UserPlus, Clock, Calendar as CalendarIcon, Sparkles, Image as ImageIcon, Plus, Trash2, Zap, Gamepad2, Star, ListTodo, CheckCircle2, Circle, ChevronRight, Radio, Touchpad, PlaySquare, MessageSquare, Bell, Lock, Trophy, Shield, Settings, Camera, X } from 'lucide-react';
+import { Heart, LogOut, User, UserPlus, Clock, Calendar as CalendarIcon, Sparkles, Image as ImageIcon, Plus, Trash2, Zap, Gamepad2, Star, ListTodo, CheckCircle2, Circle, ChevronRight, Radio, Touchpad, PlaySquare, MessageSquare, Bell, Lock, Trophy, Shield, Settings, Camera, X, Crown } from 'lucide-react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import Chat from '../components/Chat';
@@ -13,6 +13,7 @@ import AnniversaryModal from '../components/AnniversaryModal';
 import MediaLightbox from '../components/MediaLightbox';
 import SettingsModal from '../components/SettingsModal';
 import WidgetSnapModal from '../components/WidgetSnapModal';
+import PremiumModal from '../components/PremiumModal';
 import { mobileService } from '../utils/mobileService';
 import API_URL from '../utils/config';
 import { compressImage } from '../utils/imageCompressor';
@@ -106,6 +107,8 @@ function Dashboard() {
   const [showSecurityLock, setShowSecurityLock] = useState(false);
   const [showAnniversaryModal, setShowAnniversaryModal] = useState(false);
   const [showWidgetSnapModal, setShowWidgetSnapModal] = useState(false);
+  const [showPremiumModal, setShowPremiumModal] = useState(false);
+  const [premiumFeatureName, setPremiumFeatureName] = useState('');
   const [isPartnerOnline, setIsPartnerOnline] = useState(false);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -160,6 +163,40 @@ function Dashboard() {
   const partnerName = (typeof user?.partnerId === 'object' && user?.partnerId?.name)
     || user?.partnerName
     || (user?.partnerEmail ? user.partnerEmail.split('@')[0] : "Partner");
+
+  const isPremium = Boolean(
+    user?.isPremium &&
+      (!user?.premiumExpiresAt || new Date(user.premiumExpiresAt).getTime() > Date.now())
+  );
+
+  const PREMIUM_TABS = {
+    watch_together: 'Watch Together Cinema',
+    universe: '3D Universe Map',
+    couple_beats: 'Couple Beats Radio',
+    virtual_touch: 'Virtual Touch',
+  };
+
+  const handleSelectTab = (tabId) => {
+    if (PREMIUM_TABS[tabId] && !isPremium) {
+      setPremiumFeatureName(PREMIUM_TABS[tabId]);
+      setShowPremiumModal(true);
+      return;
+    }
+    setActiveTab(tabId);
+  };
+
+  const handlePremiumUpgraded = (data) => {
+    setUser((prev) => {
+      const updated = {
+        ...prev,
+        isPremium: true,
+        premiumPlan: data?.premiumPlan || 'yearly',
+        premiumExpiresAt: data?.premiumExpiresAt || null,
+      };
+      localStorage.setItem('user', JSON.stringify(updated));
+      return updated;
+    });
+  };
 
   const moods = [
     { emoji: '😊', label: 'Happy', color: 'bg-yellow-100' },
@@ -538,9 +575,15 @@ function Dashboard() {
       fetchUserProfile();
     };
 
+    const handlePremiumSocket = (data) => {
+      handlePremiumUpgraded(data);
+      toast.success('Love-Verse Plus unlocked for your Sanctuary! 👑💖', { duration: 5000 });
+    };
+
     socket.on("user_presence_change", handlePresenceChange);
     socket.on("presence_response", handlePresenceResponse);
     socket.on("partner_disconnected", handlePartnerDisconnected);
+    socket.on("premium_unlocked", handlePremiumSocket);
 
     fetchUserProfile();
     fetchTasks();
@@ -561,6 +604,7 @@ function Dashboard() {
       socket.off("receive_anniversary_letter");
       socket.off("user_presence_change", handlePresenceChange);
       socket.off("presence_response", handlePresenceResponse);
+      socket.off("premium_unlocked", handlePremiumSocket);
       window.removeEventListener('love_verse_navigate', handlePushNavigate);
       window.removeEventListener('love_verse_open_widget_snap', handleOpenWidgetSnap);
     };
@@ -688,7 +732,7 @@ function Dashboard() {
       {/* --- SIDEBAR COMPONENT --- */}
       <Sidebar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={handleSelectTab}
         user={user}
         handleLogout={handleLogout}
         sendNudge={sendNudge}
@@ -719,6 +763,23 @@ function Dashboard() {
           </div>
 
           <div className="flex items-center gap-2 md:gap-3">
+            {/* Love-Verse Plus Upgrade / Status Pill */}
+            <button
+              onClick={() => {
+                setPremiumFeatureName('');
+                setShowPremiumModal(true);
+              }}
+              className={`px-3 py-2 rounded-full text-xs font-black flex items-center gap-1.5 shadow-sm transition-all active:scale-95 ${
+                isPremium
+                  ? 'bg-amber-50 text-amber-600 border border-amber-200'
+                  : 'bg-gradient-to-r from-amber-400 to-rose-500 text-white shadow-rose-200'
+              }`}
+              title={isPremium ? 'Love-Verse Plus Active' : 'Upgrade to Love-Verse Plus'}
+            >
+              <Crown size={14} />
+              <span className="hidden sm:inline">{isPremium ? 'Plus 👑' : 'Upgrade'}</span>
+            </button>
+
             {/* 1. Notification Bell */}
             <button
               onClick={() => setShowNotifs(true)}
@@ -1526,6 +1587,15 @@ function Dashboard() {
         user={user}
         onPartnerUnlinked={fetchUserProfile}
         onLogout={handleLogout}
+      />
+
+      {/* Love-Verse Plus Monetization Modal */}
+      <PremiumModal
+        isOpen={showPremiumModal}
+        onClose={() => setShowPremiumModal(false)}
+        user={user}
+        onUpgraded={handlePremiumUpgraded}
+        featureName={premiumFeatureName}
       />
     </div>
   );
