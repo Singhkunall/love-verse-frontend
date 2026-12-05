@@ -6,6 +6,7 @@ import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { Heart, Smartphone, Eye, EyeOff, Loader2, Mail, Lock, User } from 'lucide-react';
 import brandConfig from '../utils/brandConfig';
+import { API_URL, fetchWithColdStartRetry, warmUpServer } from '../utils/config';
 
 const GoogleIcon = () => (
   <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -184,11 +185,16 @@ const Login = () => {
   const [newPassword, setNewPassword] = useState('');
   const [forgotInfo, setForgotInfo] = useState('');
   const [isResetting, setIsResetting] = useState(false);
+  const [isWakingServer, setIsWakingServer] = useState(false);
 
-  // Auto redirect if session token exists
+  // Auto redirect if session token exists & quietly wake Render backend
   useEffect(() => {
     const token = localStorage.getItem('token');
-    if (token) navigate('/dashboard');
+    if (token) {
+      navigate('/dashboard');
+      return;
+    }
+    warmUpServer();
   }, [navigate]);
 
   // Listen for native Android Google Sign-In picker result
@@ -214,14 +220,18 @@ const Login = () => {
     setInlineError('');
     setIsGoogleLoading(true);
     try {
-      const response = await fetch('https://love-verse-backend.onrender.com/api/auth/google-login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
+      const response = await fetchWithColdStartRetry(
+        `${API_URL}/api/auth/google-login`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: JSON.stringify(payload),
         },
-        body: JSON.stringify(payload),
-      });
+        { onColdStart: setIsWakingServer }
+      );
 
       const data = await response.json();
       if (response.ok && data.token) {
@@ -311,21 +321,25 @@ const Login = () => {
 
     setIsSubmitting(true);
     try {
-      const response = await fetch('https://love-verse-backend.onrender.com/api/auth/google-login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
+      const response = await fetchWithColdStartRetry(
+        `${API_URL}/api/auth/google-login`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: JSON.stringify({
+            mode: authMode,
+            ...(authMode === 'signup' ? { name: userName } : {}),
+            email: userEmail,
+            password,
+            keepSignedIn,
+            picture: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(userName || userEmail.split('@')[0])}`,
+          }),
         },
-        body: JSON.stringify({
-          mode: authMode,
-          ...(authMode === 'signup' ? { name: userName } : {}),
-          email: userEmail,
-          password,
-          keepSignedIn,
-          picture: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(userName || userEmail.split('@')[0])}`,
-        }),
-      });
+        { onColdStart: setIsWakingServer }
+      );
 
       const data = await response.json();
       if (response.ok && data.token) {
@@ -370,11 +384,15 @@ const Login = () => {
     }
     setIsResetting(true);
     try {
-      const response = await fetch('https://love-verse-backend.onrender.com/api/auth/forgot-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ email: userEmail }),
-      });
+      const response = await fetchWithColdStartRetry(
+        `${API_URL}/api/auth/forgot-password`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ email: userEmail }),
+        },
+        { onColdStart: setIsWakingServer }
+      );
       const data = await response.json();
       if (response.ok) {
         setForgotInfo(data.message || 'Check your email for the 6-digit reset code.');
@@ -399,11 +417,15 @@ const Login = () => {
     }
     setIsResetting(true);
     try {
-      const response = await fetch('https://love-verse-backend.onrender.com/api/auth/reset-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ email: userEmail, otp: resetOtp.trim(), newPassword }),
-      });
+      const response = await fetchWithColdStartRetry(
+        `${API_URL}/api/auth/reset-password`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ email: userEmail, otp: resetOtp.trim(), newPassword }),
+        },
+        { onColdStart: setIsWakingServer }
+      );
       const data = await response.json();
       if (response.ok) {
         toast.success(data.message || 'Password updated! You can now sign in.');
@@ -605,6 +627,12 @@ const Login = () => {
                   .
                 </span>
               </label>
+            )}
+
+            {isWakingServer && (
+              <p className="text-xs font-medium text-rose-300">
+                Waking up server... this can take a few seconds.
+              </p>
             )}
 
             {inlineError && (
@@ -944,6 +972,12 @@ const Login = () => {
                       .
                     </span>
                   </label>
+                )}
+
+                {isWakingServer && (
+                  <p className="text-xs font-medium text-[#5E5B75]">
+                    Waking up server... this can take a few seconds.
+                  </p>
                 )}
 
                 {inlineError && (

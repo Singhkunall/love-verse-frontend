@@ -18,12 +18,15 @@ axios.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Auto-logout on 401 Unauthorized (expired or invalid session)
+// Auto-logout on 401 Unauthorized and auto-retry once on Render cold-start GET failures
 axios.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error?.response?.status === 401) {
-      const reqUrl = error?.config?.url || '';
+  async (error) => {
+    const config = error?.config;
+    const status = error?.response?.status;
+
+    if (status === 401) {
+      const reqUrl = config?.url || '';
       if (!reqUrl.includes('/google-login') && localStorage.getItem('token')) {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
@@ -31,9 +34,58 @@ axios.interceptors.response.use(
           window.location.href = '/';
         }
       }
+      return Promise.reject(error);
     }
+
+    const isTransient = !error?.response || status === 502 || status === 503 || status === 504;
+    if (config && config.method === 'get' && isTransient && !config.__retried) {
+      config.__retried = true;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return axios(config);
+    }
+
     return Promise.reject(error);
   }
 );
+
+let warmUpSent = false;
+export const warmUpServer = () => {
+  if (warmUpSent) return;
+  warmUpSent = true;
+  fetch(`${API_URL}/`, { method: 'GET' }).catch(() => {});
+};
+
+export const fetchWithColdStartRetry = async (
+  url,
+  options = {},
+  { onColdStart, retries = 1, coldStartDelayMs = 3500 } = {}
+) => {
+  let timerId = null;
+  if (onColdStart) {
+    timerId = setTimeout(() => onColdStart(true), coldStartDelayMs);
+  }
+
+  try {
+    let lastError;
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      try {
+        const res = await fetch(url, options);
+        const isGatewayColdStart = res.status === 502 || res.status === 503 || res.status === 504;
+        if (!isGatewayColdStart || attempt === retries) {
+          return res;
+        }
+      } catch (err) {
+        lastError = err;
+        if (attempt === retries) throw err;
+      }
+      if (onColdStart) onColdStart(true);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    throw lastError;
+  } finally {
+    if (timerId) clearTimeout(timerId);
+    if (onColdStart) onColdStart(false);
+  }
+};
 
 export default API_URL;
