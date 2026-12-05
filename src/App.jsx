@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
-import { Toaster } from 'react-hot-toast';
+import toast, { Toaster } from 'react-hot-toast';
 import { App as CapacitorApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -51,15 +52,22 @@ function App() {
 
   useEffect(() => {
     if (Capacitor.isNativePlatform()) {
-      CapacitorApp.addListener('appUrlOpen', (event) => {
+      CapacitorApp.addListener('appUrlOpen', async (event) => {
         console.log('App opened with URL:', event.url);
         try {
+          await Browser.close().catch(() => {});
           const urlObj = new URL(event.url);
+          const error = urlObj.searchParams.get('error');
+          if (error) {
+            toast.error('Google Sign-In failed. Please try again!');
+            return;
+          }
           const token = urlObj.searchParams.get('token');
           const user = urlObj.searchParams.get('user');
           if (token && user) {
             localStorage.setItem('token', token);
             localStorage.setItem('user', user);
+            toast.success('Signed in with Google! ❤️');
             navigate('/dashboard');
           }
         } catch (err) {

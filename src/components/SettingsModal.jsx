@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Heart, Shield, User, Mail, AlertTriangle, Loader2, Sparkles, LogOut, Check } from 'lucide-react';
+import { X, Heart, Shield, User, Mail, AlertTriangle, Loader2, Sparkles, LogOut, Check, Lock } from 'lucide-react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import API_URL from '../utils/config';
@@ -7,6 +7,26 @@ import API_URL from '../utils/config';
 function SettingsModal({ isOpen, onClose, user, onPartnerUnlinked, onLogout }) {
   const [confirmUnlink, setConfirmUnlink] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [savingPass, setSavingPass] = useState(false);
+
+  const handleSetPassword = async (e) => {
+    e.preventDefault();
+    if (!newPassword || newPassword.length < 6) {
+      toast.error('Password must be at least 6 characters.');
+      return;
+    }
+    setSavingPass(true);
+    try {
+      const res = await axios.post(`${API_URL}/api/auth/set-password`, { password: newPassword });
+      toast.success(res.data?.message || 'Password saved! 🔐');
+      setNewPassword('');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to save password');
+    } finally {
+      setSavingPass(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -82,6 +102,27 @@ function SettingsModal({ isOpen, onClose, user, onPartnerUnlinked, onLogout }) {
               </p>
             </div>
           </div>
+
+          <form onSubmit={handleSetPassword} className="pt-2 border-t border-rose-100/80 flex gap-2">
+            <div className="flex-1 flex items-center gap-1.5 bg-white rounded-xl px-2.5 py-1.5 border border-rose-100">
+              <Lock size={13} className="text-rose-400 shrink-0" />
+              <input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Set app password (min 6 chars)"
+                minLength={6}
+                className="w-full bg-transparent text-xs text-gray-800 font-medium outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={savingPass}
+              className="px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold shrink-0 disabled:opacity-50"
+            >
+              {savingPass ? 'Saving...' : 'Save'}
+            </button>
+          </form>
         </div>
 
         {/* Partner Connection Card */}
