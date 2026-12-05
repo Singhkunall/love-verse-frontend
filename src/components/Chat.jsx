@@ -1040,7 +1040,7 @@ function Chat({
 
       {showRoutine && (
         <div className="p-3 bg-white/90 rounded-2xl border border-rose-100 animate-in slide-in-from-top-4 mb-2 shadow-sm z-10">
-          <Routine user={user} />
+          <Routine user={user} socket={socket} />
         </div>
       )}
 

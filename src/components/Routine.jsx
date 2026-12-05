@@ -4,8 +4,15 @@ import io from 'socket.io-client';
 import axios from 'axios';
 
 import { API_URL } from '../utils/config';
-const socket = io.connect(API_URL);
-function Routine({ user, onClose }) {
+
+let fallbackSocket = null;
+const getFallbackSocket = () => {
+  if (!fallbackSocket) fallbackSocket = io.connect(API_URL);
+  return fallbackSocket;
+};
+
+function Routine({ user, onClose, socket: externalSocket }) {
+  const socket = externalSocket || getFallbackSocket();
   const [tasks, setTasks] = useState([]);
   const [newTask, setNewTask] = useState("");
   const userId = user._id || user.id;

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Heart, Home, MessageCircle, Zap, Image as ImageIcon, Calendar as CalendarIcon, Gamepad2, ShoppingBag, LogOut, RotateCw, Menu, X, PlaySquare, Globe, Trophy, Radio, Touchpad, Settings } from 'lucide-react';
-function SidebarBtn({ icon, label, active, onClick, badge }) {
+function SidebarBtn({ icon, label, active, onClick, badge, isPro }) {
     return (
         <button
             onClick={onClick}
@@ -16,12 +16,17 @@ function SidebarBtn({ icon, label, active, onClick, badge }) {
                 )}
             </div>
             <span className="text-sm tracking-tight">{label}</span>
+            {isPro && (
+                <span className="ml-auto px-2 py-0.5 text-[9px] font-black bg-amber-100 text-amber-700 border border-amber-200 rounded-full">
+                    👑 PRO
+                </span>
+            )}
             {badge > 0 && !active && (
                 <span className="ml-auto px-2 py-0.5 text-[10px] font-black bg-rose-500 text-white rounded-full shadow-sm animate-bounce">
                     {badge > 9 ? '9+' : badge}
                 </span>
             )}
-            {active && <div className="ml-auto w-1.5 h-1.5 bg-rose-500 rounded-full shadow-[0_0_8px_rgba(244,63,94,0.6)]"></div>}
+            {active && !isPro && <div className="ml-auto w-1.5 h-1.5 bg-rose-500 rounded-full shadow-[0_0_8px_rgba(244,63,94,0.6)]"></div>}
         </button>
     );
 }
@@ -47,7 +52,7 @@ function BottomNavBtn({ icon, label, active, onClick, badge }) {
     );
 }
 
-const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSendAnniversaryToast, unreadChatCount = 0, onOpenSettings }) => {
+const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSendAnniversaryToast, unreadChatCount = 0, onOpenSettings, isPremium = false }) => {
     const glassStyle = "bg-white/70 backdrop-blur-2xl border border-white/50 shadow-xl";
     const [isNudging, setIsNudging] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -85,17 +90,17 @@ const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSen
                         <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-4 mb-2">The Essentials</p>
                         <SidebarBtn icon={<Home size={20} />} label="Home" active={activeTab === 'home'} onClick={() => setActiveTab('home')} />
                         <SidebarBtn icon={<MessageCircle size={20} />} label="Chat & Call" active={activeTab === 'chat'} onClick={() => setActiveTab('chat')} badge={unreadChatCount} />
-                        <SidebarBtn icon={<PlaySquare size={20} />} label="Watch Together" active={activeTab === 'watch_together'} onClick={() => setActiveTab('watch_together')} />
+                        <SidebarBtn icon={<PlaySquare size={20} />} label="Watch Together" active={activeTab === 'watch_together'} onClick={() => setActiveTab('watch_together')} isPro={!isPremium} />
                     </div>
                     <div className="space-y-1">
                         <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-4 mb-2">Our Connection</p>
                         <SidebarBtn icon={<Trophy size={20} className="text-amber-500" />} label="Send 1-Year Surprise 🎁" active={false} onClick={onSendAnniversaryToast} />
-                        <SidebarBtn icon={<Radio size={20} />} label="Couple Beats Radio" active={activeTab === 'couple_beats'} onClick={() => setActiveTab('couple_beats')} />
-                        <SidebarBtn icon={<Touchpad size={20} />} label="Virtual Touch" active={activeTab === 'virtual_touch'} onClick={() => setActiveTab('virtual_touch')} />
+                        <SidebarBtn icon={<Radio size={20} />} label="Couple Beats Radio" active={activeTab === 'couple_beats'} onClick={() => setActiveTab('couple_beats')} isPro={!isPremium} />
+                        <SidebarBtn icon={<Touchpad size={20} />} label="Virtual Touch" active={activeTab === 'virtual_touch'} onClick={() => setActiveTab('virtual_touch')} isPro={!isPremium} />
                         <SidebarBtn icon={<Zap size={20} />} label="Daily Routine" active={activeTab === 'routine'} onClick={() => setActiveTab('routine')} />
                         <SidebarBtn icon={<ImageIcon size={20} />} label="Memories" active={activeTab === 'memories_tab'} onClick={() => setActiveTab('memories_tab')} />
                         <SidebarBtn icon={<CalendarIcon size={20} />} label="Love Calendar" active={activeTab === 'calendar'} onClick={() => setActiveTab('calendar')} />
-                        <SidebarBtn icon={<Globe size={20} />} label="Our Universe" active={activeTab === 'universe'} onClick={() => setActiveTab('universe')} />
+                        <SidebarBtn icon={<Globe size={20} />} label="Our Universe" active={activeTab === 'universe'} onClick={() => setActiveTab('universe')} isPro={!isPremium} />
                     </div>
                     <div className="space-y-1">
                         <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-4 mb-2">Playground</p>

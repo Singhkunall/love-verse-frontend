@@ -3,11 +3,13 @@ import axios from 'axios';
 const rawUrl = import.meta.env.VITE_API_URL || 'https://love-verse-backend.onrender.com';
 export const API_URL = (rawUrl && !rawUrl.includes('localhost')) ? rawUrl : 'https://love-verse-backend.onrender.com';
 
-// Attach JWT Bearer token to all outgoing Axios requests
+// Attach JWT Bearer token ONLY to Love-Verse backend API requests (never third-party URLs)
 axios.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
-    if (token && !config.headers?.Authorization) {
+    const url = String(config.url || '');
+    const isBackendApi = url.startsWith(API_URL) || url.startsWith('/api');
+    if (token && isBackendApi && !config.headers?.Authorization) {
       config.headers = config.headers || {};
       config.headers.Authorization = `Bearer ${token}`;
     }

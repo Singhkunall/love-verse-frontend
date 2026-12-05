@@ -739,6 +739,7 @@ function Dashboard() {
         onSendAnniversaryToast={handleSendAnniversaryToast}
         unreadChatCount={unreadChatCount}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        isPremium={isPremium}
       />
 
       <main className="flex-1 flex flex-col gap-6 overflow-y-auto">
