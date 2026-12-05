@@ -98,16 +98,15 @@ const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSen
                     <div className="space-y-1">
                         <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-4 mb-2">Our Connection</p>
                         <SidebarBtn icon={<Trophy size={20} className="text-amber-500" />} label="Send 1-Year Surprise 🎁" active={false} onClick={onSendAnniversaryToast} />
-                        <SidebarBtn icon={<Radio size={20} />} label="Couple Beats Radio" active={activeTab === 'couple_beats'} onClick={() => setActiveTab('couple_beats')} isPro={!isPremium} />
-                        <SidebarBtn icon={<Touchpad size={20} />} label="Virtual Touch" active={activeTab === 'virtual_touch'} onClick={() => setActiveTab('virtual_touch')} isPro={!isPremium} />
+                        <SidebarBtn icon={<Touchpad size={20} />} label="Virtual Touch" active={activeTab === 'virtual_touch'} onClick={() => setActiveTab('virtual_touch')} />
                         <SidebarBtn icon={<Zap size={20} />} label="Daily Routine" active={activeTab === 'routine'} onClick={() => setActiveTab('routine')} />
                         <SidebarBtn icon={<ImageIcon size={20} />} label="Memories" active={activeTab === 'memories_tab'} onClick={() => setActiveTab('memories_tab')} />
                         <SidebarBtn icon={<CalendarIcon size={20} />} label="Love Calendar" active={activeTab === 'calendar'} onClick={() => setActiveTab('calendar')} />
-                        <SidebarBtn icon={<Globe size={20} />} label="Our Universe" active={activeTab === 'universe'} onClick={() => setActiveTab('universe')} isPro={!isPremium} />
+                        <SidebarBtn icon={<Globe size={20} />} label="Our Universe" active={activeTab === 'universe'} onClick={() => setActiveTab('universe')} />
                     </div>
                     <div className="space-y-1">
                         <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-4 mb-2">Playground</p>
-                        <SidebarBtn icon={<Gamepad2 size={20} />} label="Games" active={activeTab === 'games'} onClick={() => setActiveTab('games')} />
+                        <SidebarBtn icon={<Gamepad2 size={20} />} label="Games" active={activeTab === 'games'} onClick={() => setActiveTab('games')} isPro={!isPremium} />
                         <SidebarBtn icon={<RotateCw size={20} />} label="Love Roulette" active={activeTab === 'roulette'} onClick={() => setActiveTab('roulette')} />
                         <SidebarBtn icon={<ShoppingBag size={20} />} label="Wishlist" active={activeTab === 'wishlist'} onClick={() => setActiveTab('wishlist')} />
                     </div>
@@ -197,8 +196,7 @@ const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSen
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                                     {[
                                         { icon: <PlaySquare size={18} className="text-rose-500" />, label: "Watch Together", desc: "Sync movies & shows live", tab: 'watch_together', pro: true },
-                                        { icon: <Radio size={18} className="text-amber-500" />, label: "Beats Radio", desc: "Listen to the same song", tab: 'couple_beats', pro: true },
-                                        { icon: <Touchpad size={18} className="text-rose-500" />, label: "Virtual Touch", desc: "Touch the canvas together", tab: 'virtual_touch', pro: true },
+                                        { icon: <Touchpad size={18} className="text-rose-500" />, label: "Virtual Touch", desc: "Touch the canvas together", tab: 'virtual_touch' },
                                     ].map((item) => (
                                         <button
                                             key={item.tab}
@@ -263,7 +261,7 @@ const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSen
                                 </p>
                                 <div className="grid grid-cols-2 gap-2">
                                     {[
-                                        { icon: <Gamepad2 size={18} className="text-rose-500" />, label: "Couple Games", desc: "1v1 chess, UNO & trivia", tab: 'games' },
+                                        { icon: <Gamepad2 size={18} className="text-rose-500" />, label: "Couple Games", desc: "1v1 chess, ludo & trivia", tab: 'games', pro: true },
                                         { icon: <RotateCw size={18} className="text-amber-500" />, label: "Love Roulette", desc: "Spin for fun date picks", tab: 'roulette' },
                                         { icon: <ShoppingBag size={18} className="text-rose-500" />, label: "Wishlist", desc: "Gifts & dream places", tab: 'wishlist' },
                                         { icon: <Globe size={18} className="text-amber-500" />, label: "Our Universe", desc: "View shared world map", tab: 'universe' },
@@ -280,7 +278,12 @@ const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSen
                                                 {item.icon}
                                             </div>
                                             <div className="min-w-0 flex-1">
-                                                <h5 className="text-xs font-black text-gray-800 leading-tight">{item.label}</h5>
+                                                <div className="flex items-center justify-between gap-1">
+                                                    <h5 className="text-xs font-black text-gray-800 leading-tight">{item.label}</h5>
+                                                    {item.pro && !isPremium && (
+                                                        <span className="px-1.5 py-0.5 text-[8px] font-black bg-amber-100 text-amber-700 rounded-full shrink-0">👑</span>
+                                                    )}
+                                                </div>
                                                 <p className="text-[9px] text-gray-400 font-medium truncate mt-0.5">{item.desc}</p>
                                             </div>
                                         </button>

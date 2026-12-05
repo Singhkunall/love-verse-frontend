@@ -17,9 +17,7 @@ function loadRazorpayScript() {
 
 const FEATURES = [
   '🍿 Watch Together Cinema (Screen Share + Synced Video)',
-  '🌍 3D Interactive Universe Map & Memory Pins',
-  '🎵 Couple Beats Radio & 💫 Virtual Touch',
-  '🎮 All Premium Couple Games (Chess, Ludo, Doodle, Quiz)',
+  '🎮 Full Couple Games Arcade (Chess, Ludo, Doodle, Quiz & more)',
   '🤫 24h Secret Disappearing Chat Mode',
   '💞 Unlocks for BOTH You & Your Partner!'
 ];

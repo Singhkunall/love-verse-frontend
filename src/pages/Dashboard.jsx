@@ -30,7 +30,6 @@ const Ludo = lazy(() => import('../components/Ludo'));
 const UniverseMap = lazy(() => import('../components/UniverseMap'));
 const VirtualTouch = lazy(() => import('../components/VirtualTouch'));
 const LoveDoodleBoard = lazy(() => import('../components/LoveDoodleBoard'));
-const CoupleBeats = lazy(() => import('../components/CoupleBeats'));
 const CoupleQuiz = lazy(() => import('../components/CoupleQuiz'));
 
 const socket = io.connect(API_URL);
@@ -183,9 +182,7 @@ function Dashboard() {
 
   const PREMIUM_TABS = {
     watch_together: 'Watch Together Cinema',
-    universe: '3D Universe Map',
-    couple_beats: 'Couple Beats Radio',
-    virtual_touch: 'Virtual Touch',
+    games: 'Couple Games Arcade',
   };
 
   const handleSelectTab = (tabId) => {
@@ -1590,11 +1587,6 @@ function Dashboard() {
         {activeTab === 'universe' && (
           <Suspense fallback={<TabLoader label="Loading 3D Universe... ✨" />}>
             <UniverseMap user={user} roomId={roomId} socket={socket} />
-          </Suspense>
-        )}
-        {activeTab === 'couple_beats' && (
-          <Suspense fallback={<TabLoader label="Loading Couple Beats... 🎵" />}>
-            <CoupleBeats user={user} roomId={roomId} socket={socket} />
           </Suspense>
         )}
         {activeTab === 'virtual_touch' && (
