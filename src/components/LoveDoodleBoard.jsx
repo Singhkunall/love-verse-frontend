@@ -51,11 +51,19 @@ const LoveDoodleBoard = ({ user, roomId, socket, onBack, partnerName = "Partner"
     const ctx = canvas.getContext('2d');
     ctxRef.current = ctx;
 
-    const initCanvasSize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const w = rect.width || 320;
-      const h = rect.height || 380;
+    const initCanvasSize = (preserveExisting = false) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const parent = canvas.parentElement;
+      if (!parent) return;
+
+      const prevSnapshot = preserveExisting && canvas.width > 0 && canvas.height > 0
+        ? canvas.toDataURL()
+        : null;
+
       const dpr = window.devicePixelRatio || 1;
+      const w = parent.clientWidth || 320;
+      const h = window.innerWidth < 768 ? 380 : 550;
 
       canvas.width = w * dpr;
       canvas.height = h * dpr;
@@ -64,14 +72,23 @@ const LoveDoodleBoard = ({ user, roomId, socket, onBack, partnerName = "Partner"
       ctx.lineJoin = 'round';
 
       applyTemplate(selectedTemplate, ctx, w, h);
-      saveState();
+      if (prevSnapshot) {
+        const img = new window.Image();
+        img.onload = () => {
+          ctx.drawImage(img, 0, 0, w, h);
+          saveState();
+        };
+        img.src = prevSnapshot;
+      } else {
+        saveState();
+      }
     };
 
-    initCanvasSize();
+    initCanvasSize(false);
     fetchSavedDoodles();
 
     const handleResize = () => {
-      initCanvasSize();
+      initCanvasSize(true);
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
@@ -153,11 +170,25 @@ const LoveDoodleBoard = ({ user, roomId, socket, onBack, partnerName = "Partner"
     if (!socket) return;
 
     const handleDrawStroke = (data) => {
-      drawSegmentOnCanvas(data.x0, data.y0, data.x1, data.y1, data.color, data.size, data.mode);
+      const canvas = canvasRef.current;
+      const w = canvas ? canvas.clientWidth : 1;
+      const h = canvas ? canvas.clientHeight : 1;
+      const x0 = data.normalized ? data.x0 * w : data.x0;
+      const y0 = data.normalized ? data.y0 * h : data.y0;
+      const x1 = data.normalized ? data.x1 * w : data.x1;
+      const y1 = data.normalized ? data.y1 * h : data.y1;
+      drawSegmentOnCanvas(x0, y0, x1, y1, data.color, data.size, data.mode);
     };
 
     const handleCursorMove = (data) => {
-      setPartnerCursor(data);
+      const canvas = canvasRef.current;
+      const w = canvas ? canvas.clientWidth : 1;
+      const h = canvas ? canvas.clientHeight : 1;
+      setPartnerCursor({
+        ...data,
+        x: data.normalized ? data.x * w : data.x,
+        y: data.normalized ? data.y * h : data.y,
+      });
     };
 
     const handleCanvasClear = () => {
@@ -180,7 +211,12 @@ const LoveDoodleBoard = ({ user, roomId, socket, onBack, partnerName = "Partner"
     };
 
     const handleStampPlace = (data) => {
-      drawStampOnCanvas(data.x, data.y, data.emoji);
+      const canvas = canvasRef.current;
+      const w = canvas ? canvas.clientWidth : 1;
+      const h = canvas ? canvas.clientHeight : 1;
+      const x = data.normalized ? data.x * w : data.x;
+      const y = data.normalized ? data.y * h : data.y;
+      drawStampOnCanvas(x, y, data.emoji);
     };
 
     socket.on("draw_stroke", handleDrawStroke);
@@ -268,7 +304,16 @@ const LoveDoodleBoard = ({ user, roomId, socket, onBack, partnerName = "Partner"
       drawStampOnCanvas(pos.x, pos.y, activeStamp);
       saveState();
       if (socket) {
-        socket.emit("stamp_place", { roomId, x: pos.x, y: pos.y, emoji: activeStamp });
+        const canvas = canvasRef.current;
+        const w = canvas?.clientWidth || 1;
+        const h = canvas?.clientHeight || 1;
+        socket.emit("stamp_place", {
+          roomId,
+          x: pos.x / w,
+          y: pos.y / h,
+          normalized: true,
+          emoji: activeStamp
+        });
       }
       return;
     }
@@ -280,12 +325,16 @@ const LoveDoodleBoard = ({ user, roomId, socket, onBack, partnerName = "Partner"
   // Draw Motion
   const draw = (e) => {
     const pos = getCanvasPos(e);
+    const canvas = canvasRef.current;
+    const w = canvas?.clientWidth || 1;
+    const h = canvas?.clientHeight || 1;
 
     if (socket && Math.random() > 0.4) {
       socket.emit("cursor_move", {
         roomId,
-        x: pos.x,
-        y: pos.y,
+        x: pos.x / w,
+        y: pos.y / h,
+        normalized: true,
         name: myName,
         color
       });
@@ -298,10 +347,11 @@ const LoveDoodleBoard = ({ user, roomId, socket, onBack, partnerName = "Partner"
     if (socket) {
       socket.emit("draw_stroke", {
         roomId,
-        x0: lastPos.x,
-        y0: lastPos.y,
-        x1: pos.x,
-        y1: pos.y,
+        x0: lastPos.x / w,
+        y0: lastPos.y / h,
+        x1: pos.x / w,
+        y1: pos.y / h,
+        normalized: true,
         color,
         size: brushSize,
         mode: brushMode

@@ -43,7 +43,9 @@ const HOME_STRETCH = {
   blue: [{x:7,y:1},{x:7,y:2},{x:7,y:3},{x:7,y:4},{x:7,y:5},{x:7,y:6}],
 };
 
-const CELL_SIZE = 36;
+const SAFE_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+const getResponsiveCellSize = () =>
+  typeof window === 'undefined' ? 36 : Math.min(36, Math.max(20, Math.floor((window.innerWidth - 48) / 15)));
 
 const DiceIcon = ({ value, size = 24 }) => {
   const icons = [Dice1, Dice2, Dice3, Dice4, Dice5, Dice6];
@@ -52,10 +54,17 @@ const DiceIcon = ({ value, size = 24 }) => {
 };
 
 export default function Ludo({ user, roomId, socket, onBack }) {
+  const [cellSize, setCellSize] = useState(getResponsiveCellSize);
   const userId = user._id || user.id;
   const partnerId = user.partnerId?._id?.toString() || user.partnerId?.toString() || "";
   const myColor = userId < partnerId ? 'red' : 'blue';
   const opponentColor = myColor === 'red' ? 'blue' : 'red';
+
+  useEffect(() => {
+    const onResize = () => setCellSize(getResponsiveCellSize());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const initTokens = () => ({
     red:  [{ id:'r0', pos:-1, done:false }, { id:'r1', pos:-1, done:false }],
@@ -139,31 +148,40 @@ export default function Ludo({ user, roomId, socket, onBack }) {
     const newTokens = JSON.parse(JSON.stringify(tokens));
     const token = newTokens[color].find(t => t.id === tokenId);
 
+    const wasDone = token.done;
     if (token.pos === -1) {
       token.pos = 0;
     } else {
       token.pos += val;
       if (token.pos >= 57) { token.pos = 57; token.done = true; }
     }
+    const reachedHome = !wasDone && token.done;
 
-    // Check cut
+    // Check cut (skip star/start safe squares)
+    let didCut = false;
     if (token.pos >= 0 && token.pos < 52) {
-      const myCell = PATH[token.pos];
-      const oppColor = color === 'red' ? 'blue' : 'red';
-      newTokens[oppColor].forEach(ot => {
-        if (!ot.done && ot.pos >= 0 && ot.pos < 52) {
-          const oppCell = PATH[(ot.pos + START_INDEX[oppColor]) % 52];
-          const myAbsCell = PATH[(token.pos + START_INDEX[color]) % 52];
-          if (myAbsCell.x === oppCell.x && myAbsCell.y === oppCell.y) {
-            ot.pos = -1;
-            toast.success(`Cut! 🎉`);
+      const myAbsIdx = (token.pos + START_INDEX[color]) % 52;
+      if (!SAFE_INDICES.has(myAbsIdx)) {
+        const myAbsCell = PATH[myAbsIdx];
+        const oppColor = color === 'red' ? 'blue' : 'red';
+        newTokens[oppColor].forEach(ot => {
+          if (!ot.done && ot.pos >= 0 && ot.pos < 52) {
+            const oppAbsIdx = (ot.pos + START_INDEX[oppColor]) % 52;
+            const oppCell = PATH[oppAbsIdx];
+            if (myAbsCell.x === oppCell.x && myAbsCell.y === oppCell.y) {
+              ot.pos = -1;
+              didCut = true;
+              toast.success(`Cut! Bonus roll! 🎉`);
+            }
           }
-        }
-      });
+        });
+      }
     }
 
     const won = newTokens[color].every(t => t.done);
-    const nextTurn = (val === 6 && !won) ? color : (color === 'red' ? 'blue' : 'red');
+    const nextTurn = ((val === 6 || didCut || reachedHome) && !won)
+      ? color
+      : (color === 'red' ? 'blue' : 'red');
 
     setTokens(newTokens); setTurn(nextTurn);
     setDice(null); setRolled(false); setMovable([]);
@@ -180,23 +198,23 @@ export default function Ludo({ user, roomId, socket, onBack }) {
     if (token.pos === -1) {
       const idx = tokens[color].indexOf(token);
       const hp = HOME_POSITIONS[color][idx];
-      return { x: hp.x * CELL_SIZE + 4, y: hp.y * CELL_SIZE + 4 };
+      return { x: hp.x * cellSize + 3, y: hp.y * cellSize + 3 };
     }
     if (token.pos >= 52) {
       const si = token.pos - 52;
       const hs = HOME_STRETCH[color][Math.min(si, 5)];
-      return { x: hs.x * CELL_SIZE + 4, y: hs.y * CELL_SIZE + 4 };
+      return { x: hs.x * cellSize + 3, y: hs.y * cellSize + 3 };
     }
     const absIdx = (token.pos + START_INDEX[color]) % 52;
     const cell = PATH[absIdx];
-    return { x: cell.x * CELL_SIZE + 4, y: cell.y * CELL_SIZE + 4 };
+    return { x: cell.x * cellSize + 3, y: cell.y * cellSize + 3 };
   };
 
   const resetGame = () => {
     socket.emit('ludo_reset', { roomId });
   };
 
-  const boardSize = 15 * CELL_SIZE;
+  const boardSize = 15 * cellSize;
 
   const colorMap = {
     red:  { bg: 'bg-rose-500',  text: 'text-rose-500',  fill: '#f43f5e', light: '#fff1f2' },
@@ -229,33 +247,33 @@ export default function Ludo({ user, roomId, socket, onBack }) {
           {/* Grid lines */}
           {Array.from({length:15}).map((_,i) => (
             <g key={i}>
-              <line x1={i*CELL_SIZE} y1={0} x2={i*CELL_SIZE} y2={boardSize} stroke="#e5e7eb" strokeWidth="0.5"/>
-              <line x1={0} y1={i*CELL_SIZE} x2={boardSize} y2={i*CELL_SIZE} stroke="#e5e7eb" strokeWidth="0.5"/>
+              <line x1={i*cellSize} y1={0} x2={i*cellSize} y2={boardSize} stroke="#e5e7eb" strokeWidth="0.5"/>
+              <line x1={0} y1={i*cellSize} x2={boardSize} y2={i*cellSize} stroke="#e5e7eb" strokeWidth="0.5"/>
             </g>
           ))}
 
           {/* Home zones */}
-          <rect x={0} y={0} width={6*CELL_SIZE} height={6*CELL_SIZE} fill={colorMap.red.light} rx="8"/>
-          <rect x={9*CELL_SIZE} y={0} width={6*CELL_SIZE} height={6*CELL_SIZE} fill={colorMap.blue.light} rx="8"/>
-          <rect x={0} y={9*CELL_SIZE} width={6*CELL_SIZE} height={6*CELL_SIZE} fill="#f0fdf4" rx="8"/>
-          <rect x={9*CELL_SIZE} y={9*CELL_SIZE} width={6*CELL_SIZE} height={6*CELL_SIZE} fill="#fefce8" rx="8"/>
+          <rect x={0} y={0} width={6*cellSize} height={6*cellSize} fill={colorMap.red.light} rx="8"/>
+          <rect x={9*cellSize} y={0} width={6*cellSize} height={6*cellSize} fill={colorMap.blue.light} rx="8"/>
+          <rect x={0} y={9*cellSize} width={6*cellSize} height={6*cellSize} fill="#f0fdf4" rx="8"/>
+          <rect x={9*cellSize} y={9*cellSize} width={6*cellSize} height={6*cellSize} fill="#fefce8" rx="8"/>
 
           {/* Center home */}
-          <polygon points={`${7*CELL_SIZE},${7*CELL_SIZE} ${8*CELL_SIZE},${7*CELL_SIZE} ${7.5*CELL_SIZE},${7.5*CELL_SIZE}`} fill={colorMap.red.fill} opacity="0.3"/>
-          <polygon points={`${7*CELL_SIZE},${8*CELL_SIZE} ${8*CELL_SIZE},${8*CELL_SIZE} ${7.5*CELL_SIZE},${7.5*CELL_SIZE}`} fill={colorMap.blue.fill} opacity="0.3"/>
+          <polygon points={`${7*cellSize},${7*cellSize} ${8*cellSize},${7*cellSize} ${7.5*cellSize},${7.5*cellSize}`} fill={colorMap.red.fill} opacity="0.3"/>
+          <polygon points={`${7*cellSize},${8*cellSize} ${8*cellSize},${8*cellSize} ${7.5*cellSize},${7.5*cellSize}`} fill={colorMap.blue.fill} opacity="0.3"/>
 
           {/* Home stretch colors */}
           {HOME_STRETCH.red.map((c,i) => (
-            <rect key={i} x={c.x*CELL_SIZE+1} y={c.y*CELL_SIZE+1} width={CELL_SIZE-2} height={CELL_SIZE-2} fill={colorMap.red.fill} opacity="0.2" rx="2"/>
+            <rect key={i} x={c.x*cellSize+1} y={c.y*cellSize+1} width={cellSize-2} height={cellSize-2} fill={colorMap.red.fill} opacity="0.2" rx="2"/>
           ))}
           {HOME_STRETCH.blue.map((c,i) => (
-            <rect key={i} x={c.x*CELL_SIZE+1} y={c.y*CELL_SIZE+1} width={CELL_SIZE-2} height={CELL_SIZE-2} fill={colorMap.blue.fill} opacity="0.2" rx="2"/>
+            <rect key={i} x={c.x*cellSize+1} y={c.y*cellSize+1} width={cellSize-2} height={cellSize-2} fill={colorMap.blue.fill} opacity="0.2" rx="2"/>
           ))}
 
           {/* Star safe squares */}
           {[8,13,21,26,34,39,47].map(idx => {
             const c = PATH[idx];
-            return <text key={idx} x={c.x*CELL_SIZE+CELL_SIZE/2} y={c.y*CELL_SIZE+CELL_SIZE/2+5} textAnchor="middle" fontSize="14">⭐</text>;
+            return <text key={idx} x={c.x*cellSize+cellSize/2} y={c.y*cellSize+cellSize/2+5} textAnchor="middle" fontSize={Math.max(10, Math.round(cellSize * 0.4))}>⭐</text>;
           })}
         </svg>
 
@@ -269,7 +287,7 @@ export default function Ludo({ user, roomId, socket, onBack }) {
                 key={token.id}
                 animate={{ x: pos.x, y: pos.y }}
                 transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                style={{ position:'absolute', width: CELL_SIZE-8, height: CELL_SIZE-8 }}
+                style={{ position:'absolute', width: cellSize-6, height: cellSize-6 }}
                 onClick={() => isMovable && moveToken(token.id)}
                 className={`rounded-full border-2 border-white shadow-lg flex items-center justify-center cursor-pointer
                   ${color === 'red' ? 'bg-rose-500' : 'bg-blue-500'}

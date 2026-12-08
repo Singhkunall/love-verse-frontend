@@ -28,6 +28,41 @@ const defaultQuizQuestions = [
     id: 5,
     question: "Who initiates hugs and romantic nudges more often? 🤗",
     options: ["Me, I'm the hugger!", "My Partner, always needy!", "50-50 perfect balance", "Secretly a tie!"]
+  },
+  {
+    id: 6,
+    question: "Who says 'I love you' first after an argument? 💌",
+    options: ["Always me!", "Usually my Partner", "We both apologize together", "Memes do the talking"]
+  },
+  {
+    id: 7,
+    question: "What is our go-to late night craving? 🍕",
+    options: ["Pizza or burgers", "Ice cream / dessert", "Maggi or chai", "Healthy fruits (lie!)"]
+  },
+  {
+    id: 8,
+    question: "Who is worse at replying to texts on time? 📱",
+    options: ["Definitely me 😅", "My Partner, 100%", "Both reply instantly", "Depends on work"]
+  },
+  {
+    id: 9,
+    question: "Pick our dream anniversary celebration! ✨",
+    options: ["Candlelight rooftop dinner", "Long road trip together", "Surprise staycation", "Cozy movie marathon at home"]
+  },
+  {
+    id: 10,
+    question: "Who takes more cute couple selfies? 📸",
+    options: ["Me, full gallery!", "My Partner!", "Neither, we forget", "Both equally"]
+  },
+  {
+    id: 11,
+    question: "Who steals the blanket at night? 🛏️",
+    options: ["Guilty as charged 🙈", "My Partner wraps like a burrito", "We use separate blankets", "No one!"]
+  },
+  {
+    id: 12,
+    question: "What song or vibe describes us best? 🎵",
+    options: ["Soft romantic acoustic", "Upbeat road-trip pop", "Chaotic comedy duet", "Classic old-school love"]
   }
 ];
 

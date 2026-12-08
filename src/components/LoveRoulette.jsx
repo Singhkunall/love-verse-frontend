@@ -24,22 +24,24 @@ function LoveRoulette({ user, roomId, socket }) {
   const controls = useAnimation();
 
   useEffect(() => {
+    if (!roomId) return;
     fetchTodayTask();
-    
-    socket.on("roulette_spun", (data) => {
-      setCurrentTask({ lastTask: data.task, spunBy: { name: data.userName } });
-    });
+    if (!socket) return;
 
-    socket.on("task_completed", (data) => {
-      toast.success(`${data.completedBy} completed the task! +${data.xp} XP 🎉`);
+    const handleTaskUpdated = () => fetchTodayTask();
+    const handleTaskCompleted = (data) => {
+      toast.success(`${data.completedBy || 'Partner'} completed the task! +${data.xp || 50} XP 🎉`);
       fetchTodayTask();
-    });
+    };
+
+    socket.on("task_updated", handleTaskUpdated);
+    socket.on("task_completed", handleTaskCompleted);
 
     return () => {
-      socket.off("roulette_spun");
-      socket.off("task_completed");
+      socket.off("task_updated", handleTaskUpdated);
+      socket.off("task_completed", handleTaskCompleted);
     };
-  }, []);
+  }, [roomId, socket]);
 
   const fetchTodayTask = async () => {
     try {
@@ -51,20 +53,30 @@ function LoveRoulette({ user, roomId, socket }) {
   const spinWheel = async () => {
     if (spinning || currentTask) return;
     setSpinning(true);
+    controls.start({
+      rotate: [0, 1440],
+      transition: { duration: 2.8, ease: "easeOut" }
+    });
     
     setTimeout(async () => {
       const randomIdx = Math.floor(Math.random() * tasks.length);
       const selected = tasks[randomIdx];
-      setCurrentTask({ taskText: selected.text, xp: selected.xp, completed: false });
+      setCurrentTask({
+        lastTask: selected.text,
+        spunBy: { name: user?.name || 'You' },
+        xpEarned: selected.xp,
+        isCompleted: false
+      });
       setSpinning(false);
       
       try {
         await axios.post(`${API_URL}/api/roulette/spin`, {
           roomId,
-          taskText: selected.text,
+          userId: user._id || user.id,
+          task: selected.text,
           xp: selected.xp
         });
-        socket.emit("update_task", { roomId });
+        socket?.emit("update_task", { roomId });
       } catch (err) { console.error(err); }
     }, 3000);
   };
@@ -148,7 +160,7 @@ function LoveRoulette({ user, roomId, socket }) {
             </p>
 
             <div className="inline-flex items-center gap-1 bg-yellow-100 text-yellow-600 px-3 py-1 rounded-full text-xs font-black mb-4">
-              <Zap size={12} /> +50 XP on completion
+              <Zap size={12} /> +{currentTask.xpEarned || 50} XP on completion
             </div>
 
             {currentTask.isCompleted ? (

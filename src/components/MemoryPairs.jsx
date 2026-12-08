@@ -1,19 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { RefreshCw, Brain, Trophy, ArrowLeft } from 'lucide-react';
-import io from 'socket.io-client';
 import toast from 'react-hot-toast';
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://love-verse-backend.onrender.com';
-const socket = io.connect(API_URL);
 const EMOJIS = ['💖', '🐱', '🍕', '🌈', '🍦', '🎁'];
 
-function MemoryPairs({ user, roomId, onBack }) {
+function MemoryPairs({ user, roomId, socket, onBack }) {
   const [cards, setCards] = useState([]);
   const [flipped, setFlipped] = useState([]);
   const [solved, setSolved] = useState([]);
   const [myScore, setMyScore] = useState(0);
   const [partnerScore, setPartnerScore] = useState(0);
   const [isMyTurn, setIsMyTurn] = useState(false);
+  const myScoreRef = useRef(0);
 
   // Normalize ID to string to prevent comparison bugs
   const userId = String(user._id || user.id);
@@ -31,7 +29,7 @@ function MemoryPairs({ user, roomId, onBack }) {
   };
 
   useEffect(() => {
-    if (!roomId) return;
+    if (!roomId || !socket) return;
     socket.emit("join_chat", roomId);
 
     const handleStart = (data) => {
@@ -39,22 +37,23 @@ function MemoryPairs({ user, roomId, onBack }) {
       setSolved([]);
       setFlipped([]);
       setMyScore(0);
+      myScoreRef.current = 0;
       setPartnerScore(0);
-      // Strict string comparison to fix the 'false' turn bug
       const starting = String(data.starter) === userId;
       setIsMyTurn(starting);
       toast.success(starting ? "Your Turn! ✨" : "Partner's Turn!");
     };
 
     const handleFlip = (data) => {
-      setFlipped(prev => [...prev, data.cardId]);
+      setFlipped(prev => (prev.includes(data.cardId) ? prev : [...prev, data.cardId]));
     };
 
     const handleScoreSync = (data) => {
       setPartnerScore(data.score);
-      setSolved(prev => [...prev, ...data.matchedIds]);
+      setSolved(prev => [...new Set([...prev, ...data.matchedIds])]);
       setFlipped([]);
-      setIsMyTurn(true); // After partner's turn ends or match happens (logic dependent)
+      // Partner matched a pair, so partner keeps their turn
+      setIsMyTurn(false);
     };
 
     const handleTurnChange = () => {
@@ -98,11 +97,12 @@ function MemoryPairs({ user, roomId, onBack }) {
         // MATCH!
         setTimeout(() => {
           const matched = [firstIdx, secondIdx];
-          setSolved(prev => [...prev, ...matched]);
+          setSolved(prev => [...new Set([...prev, ...matched])]);
           setFlipped([]);
-          const updatedScore = myScore + 1;
+          const updatedScore = myScoreRef.current + 1;
+          myScoreRef.current = updatedScore;
           setMyScore(updatedScore);
-          socket.emit("memory_score_update", { 
+          socket?.emit("memory_score_update", { 
             roomId, 
             score: updatedScore, 
             matchedIds: matched 
@@ -187,6 +187,26 @@ function MemoryPairs({ user, roomId, onBack }) {
           </div>
         )}
       </div>
+
+      {/* Game Over Winner Banner */}
+      {cards.length > 0 && solved.length === cards.length && (
+        <div className="mb-6 p-4 rounded-3xl bg-gradient-to-r from-rose-500 to-pink-500 text-white text-center space-y-2 shadow-lg">
+          <div className="flex items-center justify-center gap-2 font-black text-base">
+            <Trophy size={18} />
+            {myScore > partnerScore
+              ? 'You Won the Memory Battle! 💖'
+              : partnerScore > myScore
+              ? 'Partner Won! Rematch? 💕'
+              : "It's a Tie! Great Minds! ✨"}
+          </div>
+          <button
+            onClick={initGame}
+            className="px-5 py-2 bg-white text-rose-600 rounded-full text-xs font-black hover:bg-rose-50 transition-all"
+          >
+            Play Again
+          </button>
+        </div>
+      )}
 
       {/* Scoreboard */}
       <div className="grid grid-cols-2 gap-4 bg-white/50 p-5 rounded-[2.5rem] border border-rose-50">

@@ -1,12 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Timer, Zap, Trophy, RefreshCw, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
-import io from 'socket.io-client';
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://love-verse-backend.onrender.com';
-const socket = io.connect(API_URL);
-
-function FastestFinger({ user, roomId, onBack }) {
+function FastestFinger({ user, roomId, socket, onBack }) {
   const [gameState, setGameState] = useState('idle'); // idle, waiting, clickNow, finished
   const [startTime, setStartTime] = useState(null);
   const [reactionTime, setReactionTime] = useState(null);
@@ -14,51 +10,56 @@ function FastestFinger({ user, roomId, onBack }) {
   const [winner, setWinner] = useState(null);
   
   const timeoutRef = useRef(null);
-  const userId = user._id || user.id;
+  const userId = String(user._id || user.id);
 
   useEffect(() => {
+    if (!roomId || !socket) return;
     socket.emit("join_chat", roomId);
 
-    // Jab partner game start kare
-    socket.on("start_reaction_game", () => {
-      prepareGame();
-    });
+    const handleStart = (data) => {
+      prepareGame(data?.delayMs);
+    };
 
-    // Jab partner apna score bheje
-    socket.on("partner_reaction_score", (data) => {
-      if (data.senderId !== userId) {
-        setPartnerTime(data.time);
+    const handleScore = (data) => {
+      if (String(data.senderId) !== userId) {
+        setPartnerTime(data.falseStart ? 'False Start' : data.time);
       }
-    });
+    };
+
+    socket.on("start_reaction_game", handleStart);
+    socket.on("partner_reaction_score", handleScore);
 
     return () => {
-      socket.off("start_reaction_game");
-      socket.off("partner_reaction_score");
+      socket.off("start_reaction_game", handleStart);
+      socket.off("partner_reaction_score", handleScore);
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };
-  }, [roomId]);
+  }, [roomId, socket, userId]);
 
-  // Winner decide karne ka logic
   useEffect(() => {
-    if (reactionTime && partnerTime) {
-      if (reactionTime < partnerTime) setWinner("Me");
+    if (reactionTime !== null && partnerTime !== null) {
+      if (reactionTime === 'False Start' && partnerTime === 'False Start') setWinner("Draw");
+      else if (reactionTime === 'False Start') setWinner("Partner");
+      else if (partnerTime === 'False Start') setWinner("Me");
+      else if (reactionTime < partnerTime) setWinner("Me");
       else if (partnerTime < reactionTime) setWinner("Partner");
       else setWinner("Draw");
     }
   }, [reactionTime, partnerTime]);
 
   const initGame = () => {
-    socket.emit("initiate_reaction_game", { roomId });
+    const delayMs = Math.floor(Math.random() * 3000) + 2000;
+    socket?.emit("initiate_reaction_game", { roomId, delayMs });
   };
 
-  const prepareGame = () => {
+  const prepareGame = (syncedDelayMs) => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
     setGameState('waiting');
     setReactionTime(null);
     setPartnerTime(null);
     setWinner(null);
 
-    // Random delay between 2 to 5 seconds
-    const delay = Math.floor(Math.random() * 3000) + 2000;
+    const delay = Number.isFinite(syncedDelayMs) ? syncedDelayMs : 3000;
 
     timeoutRef.current = setTimeout(() => {
       setGameState('clickNow');
@@ -68,9 +69,10 @@ function FastestFinger({ user, roomId, onBack }) {
 
   const handleMainClick = () => {
     if (gameState === 'waiting') {
-      // Jaldi click kar diya (Early click)
       clearTimeout(timeoutRef.current);
-      setGameState('idle');
+      setReactionTime('False Start');
+      setGameState('finished');
+      socket?.emit("send_reaction_score", { roomId, senderId: userId, time: 99999, falseStart: true });
       toast.error("Too soon! Wait for the green screen!");
       return;
     }
@@ -79,7 +81,7 @@ function FastestFinger({ user, roomId, onBack }) {
       const timeTaken = Date.now() - startTime;
       setReactionTime(timeTaken);
       setGameState('finished');
-      socket.emit("send_reaction_score", { roomId, senderId: userId, time: timeTaken });
+      socket?.emit("send_reaction_score", { roomId, senderId: userId, time: timeTaken });
     }
   };
 
@@ -139,7 +141,13 @@ function FastestFinger({ user, roomId, onBack }) {
             <div className="flex gap-10 items-center justify-center border-t border-white/10 pt-6">
                 <div className="text-center">
                     <p className="text-[10px] font-black uppercase text-gray-400">Partner</p>
-                    <p className="font-bold text-xl">{partnerTime ? `${partnerTime}ms` : '...'}</p>
+                    <p className="font-bold text-xl">
+                      {partnerTime !== null
+                        ? typeof partnerTime === 'number'
+                          ? `${partnerTime}ms`
+                          : partnerTime
+                        : '...'}
+                    </p>
                 </div>
                 {winner && (
                     <div className="bg-white text-gray-900 px-6 py-2 rounded-2xl font-black text-sm uppercase flex items-center gap-2 scale-110">

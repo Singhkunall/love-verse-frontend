@@ -1,26 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { Trophy, Zap, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
-import io from 'socket.io-client';
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://love-verse-backend.onrender.com';
-const socket = io.connect(API_URL);
-
-// Iska naam fix kar diya hai taaki niche error na aaye
-const BACKUP_SENTENCES = [
-  "The quick brown fox jumps over the lazy dog.",
-  "Persistence is the path to success in everything you do.",
-  "Coding is the language of the future, start learning today.",
-  "Small steps every day lead to big results over time.",
-  "Love is not about how many days you have been together.",
-  "Believe in yourself and all that you are capable of.",
-  "Every problem is a gift, without problems we would not grow.",
-  "The only way to do great work is to love what you do.",
-  "Innovation distinguishes between a leader and a follower.",
-  "Your time is limited, so don't waste it living someone else's life."
+const LOVE_QUOTES = [
+  "Every love story is beautiful, but ours will always be my favorite.",
+  "In all the world, there is no heart for me like yours.",
+  "You are my today, my tomorrow, and every quiet moment in between.",
+  "Two hearts beating together can turn an ordinary day into magic.",
+  "No matter how far apart we are, you are always close to me.",
+  "Love is not about counting days, it is about making every day count.",
+  "With you beside me, even the smallest adventures feel unforgettable.",
+  "You are the calm in my chaos and the brightest smile in my day.",
+  "Home is not a place on the map, home is wherever you are.",
+  "Forever sounds short when I get to spend every chapter with you."
 ];
 
-function TypingRace({ user, roomId, onBack }) {
+function TypingRace({ user, roomId, socket, onBack }) {
   const [targetText, setTargetText] = useState("");
   const [userInput, setUserInput] = useState("");
   const [startTime, setStartTime] = useState(null);
@@ -34,24 +29,26 @@ function TypingRace({ user, roomId, onBack }) {
   const userId = user._id || user.id;
 
   useEffect(() => {
+    if (!roomId || !socket) return;
     socket.emit("join_chat", roomId);
-    socket.on("start_typing_game", (data) => {
+    const handleStart = (data) => {
       setTargetText(data.sentence);
       resetGameState();
-    });
-
-    socket.on("partner_typing_progress", (data) => {
-      if (data.senderId !== userId) {
+    };
+    const handleProgress = (data) => {
+      if (String(data.senderId) !== String(userId)) {
         setPartnerProgress(data.progress);
-        if (data.finished) setWinner("Partner");
+        if (data.finished) setWinner((prev) => prev || "Partner");
       }
-    });
+    };
+    socket.on("start_typing_game", handleStart);
+    socket.on("partner_typing_progress", handleProgress);
 
     return () => {
-      socket.off("start_typing_game");
-      socket.off("partner_typing_progress");
+      socket.off("start_typing_game", handleStart);
+      socket.off("partner_typing_progress", handleProgress);
     };
-  }, [roomId]);
+  }, [roomId, socket, userId]);
 
   const resetGameState = () => {
     setUserInput("");
@@ -63,29 +60,12 @@ function TypingRace({ user, roomId, onBack }) {
     setCorrectCharCount(0);
   };
 
-  const startNewGame = async () => {
+  const startNewGame = () => {
+    if (!socket) return;
     setIsLoading(true);
-    try {
-      // Nayi API: Bacon Ipsum (Ye bahut stable hai)
-      const response = await fetch("https://baconipsum.com/api/?type=all-meat&sentences=1&start-with-lorem=0");
-      const data = await response.json();
-      
-      if (data && data[0]) {
-        // Text ko thoda chhota aur clean kar rahe hain
-        const rawText = data[0];
-        const cleanText = rawText.split(' ').slice(0, 12).join(' ') + ".";
-        socket.emit("initiate_typing_game", { roomId, sentence: cleanText });
-      } else {
-        throw new Error("API call returned empty");
-      }
-    } catch (err) {
-      console.log("API Fail, picking from BACKUP_SENTENCES...");
-      // Ab variable name match hoga, toh crash nahi hoga
-      const randomBackup = BACKUP_SENTENCES[Math.floor(Math.random() * BACKUP_SENTENCES.length)];
-      socket.emit("initiate_typing_game", { roomId, sentence: randomBackup });
-    } finally {
-      setIsLoading(false);
-    }
+    const quote = LOVE_QUOTES[Math.floor(Math.random() * LOVE_QUOTES.length)];
+    socket.emit("initiate_typing_game", { roomId, sentence: quote });
+    setIsLoading(false);
   };
 
   const handleInputChange = (e) => {

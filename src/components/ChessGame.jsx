@@ -1,26 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Chess } from 'chess.js';
 import { Chessboard } from 'react-chessboard';
-import io from 'socket.io-client';
 import { RotateCcw, ArrowLeft, Swords } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-function ChessGame({ user, roomId, onBack, isWhite }) {
+function ChessGame({ user, roomId, socket, onBack, isWhite }) {
   const [game, setGame] = useState(new Chess());
   const [selectedSquare, setSelectedSquare] = useState(null);
   const [highlightedSquares, setHighlightedSquares] = useState({});
-  const [promotionPiece, setPromotionPiece] = useState('q');
   const [showPromotion, setShowPromotion] = useState(false);
   const [pendingMove, setPendingMove] = useState(null);
-  const socketRef = useRef(null);
 
   useEffect(() => {
-    const backendUrl = import.meta.env.VITE_API_URL || 'https://love-verse-backend.onrender.com';
-    socketRef.current = io(backendUrl);
-    const socket = socketRef.current;
+    if (!socket || !roomId) return;
     socket.emit("join_chat", roomId);
 
-    socket.on("receive_chess_move", (move) => {
+    const handleMove = (move) => {
       setGame((prevGame) => {
         const newGame = new Chess(prevGame.fen());
         try {
@@ -34,22 +29,23 @@ function ChessGame({ user, roomId, onBack, isWhite }) {
           return prevGame;
         }
       });
-    });
+    };
 
-    socket.on("restart_chess_game", () => {
+    const handleRestart = () => {
       setGame(new Chess());
       setSelectedSquare(null);
       setHighlightedSquares({});
       toast.success("Game restarted! ✨");
-    });
+    };
+
+    socket.on("receive_chess_move", handleMove);
+    socket.on("restart_chess_game", handleRestart);
 
     return () => {
-      socket.emit("leave_chat", roomId);
-      socket.off("receive_chess_move");
-      socket.off("restart_chess_game");
-      socket.disconnect();
+      socket.off("receive_chess_move", handleMove);
+      socket.off("restart_chess_game", handleRestart);
     };
-  }, [roomId]);
+  }, [roomId, socket]);
 
   // ✅ Highlight valid moves when a square is selected
   function getHighlightedSquares(square, currentGame) {
@@ -70,7 +66,6 @@ function ChessGame({ user, roomId, onBack, isWhite }) {
   }
 
   function executeMove(sourceSquare, targetSquare, promotion = 'q') {
-    const socket = socketRef.current;
     const userColor = isWhite ? 'w' : 'b';
 
     if (game.turn() !== userColor) return false;
@@ -85,7 +80,7 @@ function ChessGame({ user, roomId, onBack, isWhite }) {
       setGame(gameCopy);
       setSelectedSquare(null);
       setHighlightedSquares({});
-      socket.emit("send_chess_move", { roomId, move: moveData });
+      socket?.emit("send_chess_move", { roomId, move: moveData });
 
       if (gameCopy.isCheckmate()) toast.success("🏆 CHECKMATE! You Won!");
       else if (gameCopy.isStalemate()) toast("🤝 Stalemate! Draw!", { icon: "♟️" });
@@ -165,7 +160,7 @@ function ChessGame({ user, roomId, onBack, isWhite }) {
   }
 
   function handleReset() {
-    socketRef.current?.emit("restart_chess_request", { roomId });
+    socket?.emit("restart_chess_request", { roomId });
   }
 
   const isGameOver = game.isGameOver();
@@ -197,6 +192,24 @@ function ChessGame({ user, roomId, onBack, isWhite }) {
           <RotateCcw size={20} />
         </button>
       </div>
+
+      {isGameOver && (
+        <div className="mb-4 p-4 rounded-2xl bg-gradient-to-r from-rose-500 to-purple-600 text-white text-center flex items-center justify-between gap-3 shadow-md">
+          <span className="text-xs font-black uppercase tracking-wider">
+            {game.isCheckmate()
+              ? currentTurn === (isWhite ? 'w' : 'b')
+                ? 'Partner won by Checkmate!'
+                : 'You won by Checkmate! 👑'
+              : 'Game ended in a Draw! 🤝'}
+          </span>
+          <button
+            onClick={handleReset}
+            className="px-4 py-1.5 bg-white text-rose-600 rounded-full text-xs font-black hover:bg-rose-50 shrink-0"
+          >
+            Play Again
+          </button>
+        </div>
+      )}
 
       {/* ✅ Promotion picker UI */}
       {showPromotion && (

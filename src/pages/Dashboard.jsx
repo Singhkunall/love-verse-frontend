@@ -1346,15 +1346,16 @@ function Dashboard() {
           <div className="max-w-6xl mx-auto w-full pb-20 px-4">
             <Suspense fallback={<TabLoader label="Loading Game... 🎮" />}>
             {currentGame === 'typing' ? (
-              <TypingRace user={user} roomId={roomId} onBack={() => setCurrentGame(null)} />
+              <TypingRace user={user} roomId={roomId} socket={socket} onBack={() => setCurrentGame(null)} />
             ) : currentGame === 'reaction' ? (
-              <FastestFinger user={user} roomId={roomId} onBack={() => setCurrentGame(null)} />
+              <FastestFinger user={user} roomId={roomId} socket={socket} onBack={() => setCurrentGame(null)} />
             ) : currentGame === 'memory' ? (
-              <MemoryPairs user={user} roomId={roomId} onBack={() => setCurrentGame(null)} />
+              <MemoryPairs user={user} roomId={roomId} socket={socket} onBack={() => setCurrentGame(null)} />
             ) : currentGame === 'chess' ? (
               <ChessGame
                 user={user}
                 roomId={roomId}
+                socket={socket}
                 onBack={() => setCurrentGame(null)}
                 isWhite={userId.toString() < partnerId.toString()}
               />
