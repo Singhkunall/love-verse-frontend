@@ -31,6 +31,8 @@ const UniverseMap = lazy(() => import('../components/UniverseMap'));
 const VirtualTouch = lazy(() => import('../components/VirtualTouch'));
 const LoveDoodleBoard = lazy(() => import('../components/LoveDoodleBoard'));
 const CoupleQuiz = lazy(() => import('../components/CoupleQuiz'));
+const TicTacToe = lazy(() => import('../components/TicTacToe'));
+const WouldYouRather = lazy(() => import('../components/WouldYouRather'));
 
 const socket = io.connect(API_URL);
 
@@ -1365,6 +1367,10 @@ function Dashboard() {
               <CoupleQuiz user={user} roomId={roomId} socket={socket} onBack={() => setCurrentGame(null)} />
             ) : currentGame === 'doodle' ? (
               <LoveDoodleBoard user={user} roomId={roomId} socket={socket} partnerName={partnerName} onBack={() => setCurrentGame(null)} />
+            ) : currentGame === 'tictactoe' ? (
+              <TicTacToe user={user} roomId={roomId} socket={socket} onBack={() => setCurrentGame(null)} />
+            ) : currentGame === 'wyr' ? (
+              <WouldYouRather user={user} roomId={roomId} socket={socket} onBack={() => setCurrentGame(null)} />
             ) : (
               <div className="space-y-10 animate-in slide-in-from-right duration-500">
 
@@ -1410,16 +1416,30 @@ function Dashboard() {
                   </div>
 
                   <div className={`${glassStyle} group p-6 rounded-[2.5rem] hover:scale-[1.02] transition-all relative overflow-hidden border border-white/60 shadow-xl space-y-4`}>
-                    <div className="w-14 h-14 bg-yellow-50 text-yellow-500 rounded-2xl flex items-center justify-center shadow-inner"><span className="text-3xl">🌈</span></div>
+                    <div className="w-14 h-14 bg-rose-50 text-rose-500 rounded-2xl flex items-center justify-center shadow-inner"><span className="text-3xl">⭕</span></div>
                     <div>
-                      <h4 className="text-xl font-serif font-black text-gray-800">Love-UNO</h4>
-                      <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mt-0.5">Fast Paced • Fun</p>
+                      <h4 className="text-xl font-serif font-black text-gray-800">Love Grid (Tic-Tac-Toe)</h4>
+                      <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mt-0.5">Quick 1v1 • Live Scoreboard</p>
                     </div>
                     <button
-                      onClick={() => toast('Love-UNO multiplayer is coming soon! 🌈')}
+                      onClick={() => setCurrentGame('tictactoe')}
                       className="w-full py-3 bg-gradient-to-r from-amber-400 to-rose-400 text-slate-950 rounded-2xl font-black text-xs shadow-md transition-all active:scale-95"
                     >
-                      Draw Four!
+                      Play Love Grid 💖
+                    </button>
+                  </div>
+
+                  <div className={`${glassStyle} group p-6 rounded-[2.5rem] hover:scale-[1.02] transition-all relative overflow-hidden border border-white/60 shadow-xl space-y-4`}>
+                    <div className="w-14 h-14 bg-purple-50 text-purple-500 rounded-2xl flex items-center justify-center shadow-inner"><span className="text-3xl">💭</span></div>
+                    <div>
+                      <h4 className="text-xl font-serif font-black text-gray-800">Would You Rather</h4>
+                      <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mt-0.5">Couple Dilemmas • Secret Reveal</p>
+                    </div>
+                    <button
+                      onClick={() => setCurrentGame('wyr')}
+                      className="w-full py-3 bg-gradient-to-r from-purple-500 to-rose-500 text-white rounded-2xl font-black text-xs shadow-md transition-all active:scale-95"
+                    >
+                      Play Deck ✨
                     </button>
                   </div>
 
