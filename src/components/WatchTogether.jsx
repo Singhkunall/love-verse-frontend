@@ -34,6 +34,18 @@ const PRESET_VIDEOS = [
 
 const QUICK_EMOJIS = ['❤️', '🍿', '😂', '😱', '🔥', '💖'];
 
+const extractInstagramReel = (rawUrl) => {
+  if (!rawUrl) return null;
+  const match = String(rawUrl).trim().match(/instagram\.com\/(?:reel|reels|p)\/([A-Za-z0-9_-]+)/i);
+  if (!match || !match[1]) return null;
+  const code = match[1];
+  return {
+    code,
+    webUrl: `https://www.instagram.com/reel/${code}/`,
+    embedUrl: `https://www.instagram.com/reel/${code}/embed/`,
+  };
+};
+
 // Helper to extract clean 11-character YouTube Video ID
 const getYouTubeVideoId = (rawUrl) => {
   if (!rawUrl) return 'jfKfPfyJRdk';
@@ -56,6 +68,8 @@ function WatchTogether({ user, roomId, socket }) {
   const [webStreamUrl, setWebStreamUrl] = useState('');
   const [localMovieUrl, setLocalMovieUrl] = useState('');
   const [ytQueue, setYtQueue] = useState([]);
+  const [reelUrl, setReelUrl] = useState(null);
+  const [reelQueue, setReelQueue] = useState([]);
   const localFileInputRef = useRef(null);
   const [directMovieUrl, setDirectMovieUrl] = useState('');
   const [inputUrl, setInputUrl] = useState('');
@@ -737,12 +751,19 @@ function WatchTogether({ user, roomId, socket }) {
       if (data.type === 'direct') {
         setActiveTab('direct');
         setDirectMovieUrl(data.url);
+      } else if (data.type === 'reels') {
+        const parsed = extractInstagramReel(data.url);
+        if (parsed) {
+          setActiveTab('reels');
+          setReelUrl(parsed);
+          setReelQueue((q) => (q.some((r) => r.code === parsed.code) ? q : [parsed, ...q].slice(0, 10)));
+        }
       } else {
         setActiveTab('youtube');
         const id = getYouTubeVideoId(data.url);
         setVideoId(id);
       }
-      toast(`${data.userName || 'Partner'} loaded a new stream/movie! 🍿`, { icon: '🎬' });
+      toast(`${data.userName || 'Partner'} loaded a new stream/reel! 🍿`, { icon: '🎬' });
     };
 
     const handleVideoPlayed = (data) => {
@@ -1347,7 +1368,26 @@ function WatchTogether({ user, roomId, socket }) {
 
     const trimmed = inputUrl.trim();
 
-    if (trimmed.includes('youtube.com') || trimmed.includes('youtu.be')) {
+    if (trimmed.includes('instagram.com')) {
+      const parsed = extractInstagramReel(trimmed);
+      if (!parsed) {
+        toast.error('Please paste a valid Instagram Reel link (instagram.com/reel/...)');
+        return;
+      }
+      setActiveTab('reels');
+      setReelUrl(parsed);
+      setReelQueue((q) => (q.some((r) => r.code === parsed.code) ? q : [parsed, ...q].slice(0, 10)));
+      if (socket) {
+        socket.emit('change_video', {
+          roomId,
+          type: 'reels',
+          url: parsed.webUrl,
+          userName: user?.name || 'Partner',
+        });
+      }
+      setInputUrl('');
+      toast.success('Reel synced with Partner! 📱💖');
+    } else if (trimmed.includes('youtube.com') || trimmed.includes('youtu.be')) {
       setActiveTab('youtube');
       const id = getYouTubeVideoId(trimmed);
       setVideoId(id);
@@ -1711,6 +1751,12 @@ function WatchTogether({ user, roomId, socket }) {
           🍿 YouTube
         </button>
         <button
+          onClick={() => setActiveTab('reels')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${activeTab === 'reels' ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
+        >
+          📱 Reels
+        </button>
+        <button
           onClick={() => setActiveTab('screen_share')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${activeTab === 'screen_share' ? 'bg-rose-500 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
         >
@@ -1739,7 +1785,7 @@ function WatchTogether({ user, roomId, socket }) {
               <LinkIcon size={16} className="text-rose-400 shrink-0" />
               <input
                 type="text"
-                placeholder="Paste YouTube or direct .mp4 video link..."
+                placeholder="Paste Instagram Reel, YouTube, or .mp4 link..."
                 value={inputUrl}
                 onChange={(e) => setInputUrl(e.target.value)}
                 className="flex-1 bg-transparent border-none outline-none text-xs text-gray-800 font-bold"
@@ -1858,6 +1904,110 @@ function WatchTogether({ user, roomId, socket }) {
                 ))}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* TAB 2: MOBILE-FIRST INSTAGRAM REELS WATCH PARTY */}
+        {activeTab === 'reels' && (
+          <div className="bg-slate-950 p-4 sm:p-6 rounded-3xl text-white border border-slate-800 shadow-2xl space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-black flex items-center gap-2">
+                  📱 Watch Instagram Reels Together
+                </h4>
+                <p className="text-[11px] text-gray-400">
+                  Copy a Reel link in Instagram & paste above to sync on both phones!
+                </p>
+              </div>
+              {reelUrl && (
+                <a
+                  href={reelUrl.webUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-pink-500 to-purple-600 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-md"
+                >
+                  <ExternalLink size={13} /> Open in Instagram
+                </a>
+              )}
+            </div>
+
+            {reelUrl ? (
+              <div className="relative w-full max-w-[360px] mx-auto aspect-[9/16] max-h-[65vh] rounded-3xl overflow-hidden bg-black border border-white/10 shadow-2xl">
+                <iframe
+                  key={reelUrl.code}
+                  src={reelUrl.embedUrl}
+                  title="Instagram Reel Watch Party"
+                  className="w-full h-full border-0"
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                  allowFullScreen
+                />
+                {/* Floating Emoji Reactions */}
+                <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                  {floatingReactions.map((r) => (
+                    <span
+                      key={r.id}
+                      className="floating-emoji-item absolute bottom-6 text-3xl select-none"
+                      style={{ left: `${r.left}%` }}
+                    >
+                      {r.emoji}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="py-14 px-4 text-center space-y-3 border-2 border-dashed border-white/10 rounded-3xl bg-white/[0.02]">
+                <p className="text-3xl">📱💖</p>
+                <p className="text-sm font-black text-white">No Reel Loaded Yet</p>
+                <p className="text-xs text-gray-400 max-w-sm mx-auto leading-relaxed">
+                  Open Instagram on your phone → tap <strong>Share → Copy link</strong> on any Reel → paste it in the bar above and hit <strong>Load</strong>!
+                </p>
+              </div>
+            )}
+
+            {/* Quick Live Reactions Bar */}
+            <div className="flex items-center justify-center gap-2 pt-1">
+              {QUICK_EMOJIS.map((emoji) => (
+                <button
+                  key={`reel-react-${emoji}`}
+                  type="button"
+                  onClick={() => sendCinemaReaction(emoji)}
+                  className="w-10 h-10 rounded-2xl bg-white/10 hover:bg-white/20 text-lg flex items-center justify-center transition-transform active:scale-90"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+
+            {/* Shared Reel History Queue */}
+            {reelQueue.length > 0 && (
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 shrink-0">
+                  Recent Reels:
+                </span>
+                {reelQueue.map((item, idx) => (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => {
+                      setReelUrl(item);
+                      socket?.emit('change_video', {
+                        roomId,
+                        type: 'reels',
+                        url: item.webUrl,
+                        userName: user?.name || 'Partner',
+                      });
+                    }}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold shrink-0 border transition-all ${
+                      reelUrl?.code === item.code
+                        ? 'bg-pink-500 text-white border-pink-400'
+                        : 'bg-white/10 text-gray-200 border-white/10 hover:bg-white/20'
+                    }`}
+                  >
+                    Reel #{idx + 1}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
