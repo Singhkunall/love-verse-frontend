@@ -30,23 +30,45 @@ export default function TermsOfService() {
           </section>
 
           <section className="space-y-1.5">
-            <h2 className="text-base font-bold text-[#1E1B3A]">2. User Conduct</h2>
+            <h2 className="text-base font-bold text-[#1E1B3A]">2. Digital Service Delivery</h2>
             <p>
-              {brandConfig.appName} is a private space for consenting partners. You are responsible for all content you upload, stream, or share, and agree not to upload unlawful, abusive, or infringing material.
+              {brandConfig.appName} provides 100% digital software services through our web application and Android mobile app. We do not sell, ship, or fulfill any physical goods, nor do we provide any in-person services. Paid plan features are activated digitally and immediately upon successful payment confirmation.
             </p>
           </section>
 
           <section className="space-y-1.5">
-            <h2 className="text-base font-bold text-[#1E1B3A]">3. Subscriptions & Billing</h2>
+            <h2 className="text-base font-bold text-[#1E1B3A]">3. User Conduct & Content</h2>
             <p>
-              Optional {brandConfig.appName} Plus plans unlock premium features for both linked partners for the selected billing period (monthly or yearly). Payments are processed securely via Razorpay.
+              {brandConfig.appName} is a private space for consenting partners. You are responsible for all content you upload or share, and agree not to upload, distribute, or share unlawful, abusive, or copyright-infringing material.
             </p>
           </section>
 
           <section className="space-y-1.5">
-            <h2 className="text-base font-bold text-[#1E1B3A]">4. Contact</h2>
+            <h2 className="text-base font-bold text-[#1E1B3A]">4. Subscriptions, Pricing & Billing</h2>
             <p>
-              For support, billing, or legal inquiries, contact <span className="font-medium text-[#E6325E]">{brandConfig.supportEmail}</span>.
+              Optional {brandConfig.appName} Plus plans (Monthly at ₹99 INR and Yearly at ₹499 INR) unlock premium features for both linked partners for the selected billing period. All payments are processed securely in INR via Razorpay.
+            </p>
+          </section>
+
+          <section className="space-y-1.5">
+            <h2 className="text-base font-bold text-[#1E1B3A]">5. Cancellation & Refund Policy</h2>
+            <p>
+              You may stop using or cancel your subscription at any time; access continues until the end of the active billing period. Because {brandConfig.appName} Plus is an instant digital service, fees are generally non-refundable once activated, except in cases of duplicate charges, failed transactions where funds were debited, or verified technical issues. Approved refunds are processed back to the original payment method within 5–7 business days.
+            </p>
+          </section>
+
+          <section className="space-y-1.5">
+            <h2 className="text-base font-bold text-[#1E1B3A]">6. Contact & Grievance Support</h2>
+            <p>
+              For support, billing, cancellation, or refund requests, contact us at{' '}
+              <a href={`mailto:${brandConfig.supportEmail}`} className="font-medium text-[#E6325E] underline underline-offset-2">
+                {brandConfig.supportEmail}
+              </a>
+              . You can also review our{' '}
+              <Link to="/privacy" className="font-medium text-[#E6325E] underline underline-offset-2">
+                Privacy Policy
+              </Link>
+              .
             </p>
           </section>
         </div>
