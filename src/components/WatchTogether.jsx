@@ -13,6 +13,7 @@ import AgoraRTC from 'agora-rtc-sdk-ng';
 import axios from 'axios';
 import API_URL from '../utils/config';
 import { mobileService } from '../utils/mobileService';
+import { Capacitor } from '@capacitor/core';
 
 // Disable telemetry & stats collector to prevent console spam
 try {
@@ -32,7 +33,6 @@ const PRESET_VIDEOS = [
 ];
 
 const QUICK_EMOJIS = ['❤️', '🍿', '😂', '😱', '🔥', '💖'];
-const NETMIRROR_DEFAULT_URL = 'https://net77.cc/home';
 
 // Helper to extract clean 11-character YouTube Video ID
 const getYouTubeVideoId = (rawUrl) => {
@@ -53,7 +53,10 @@ const voiceChannelName = (rId) => `watch_voice_${rId}`;
 function WatchTogether({ user, roomId, socket }) {
   const [activeTab, setActiveTab] = useState('youtube'); // 'youtube' | 'screen_share' | 'direct' | 'ott_guide'
   const [videoId, setVideoId] = useState('jfKfPfyJRdk');
-  const [webStreamUrl, setWebStreamUrl] = useState(NETMIRROR_DEFAULT_URL);
+  const [webStreamUrl, setWebStreamUrl] = useState('');
+  const [localMovieUrl, setLocalMovieUrl] = useState('');
+  const [ytQueue, setYtQueue] = useState([]);
+  const localFileInputRef = useRef(null);
   const [directMovieUrl, setDirectMovieUrl] = useState('');
   const [inputUrl, setInputUrl] = useState('');
 
@@ -288,7 +291,7 @@ function WatchTogether({ user, roomId, socket }) {
     try {
       if (isSharingScreen || isReceivingStream) {
         mobileService.setupMediaSession({
-          title: isSharingScreen ? 'Streaming Cinema Live 📽️' : `${streamerName || 'Partner'}'s NetMirror Stream 🍿`,
+          title: isSharingScreen ? 'Streaming Cinema Live 📽️' : `${streamerName || 'Partner'}'s Cinema Stream 🍿`,
           artist: 'Love-Verse Watch Party',
           onPlay: () => screenVideoRef.current?.play(),
           onPause: () => screenVideoRef.current?.pause()
@@ -404,7 +407,7 @@ function WatchTogether({ user, roomId, socket }) {
           setIsMuted(false);
           setAutoplayBlocked(false);
 
-          toast.success("Partner's NetMirror Stream Connected Live! 🍿✨", { duration: 5000 });
+          toast.success("Partner's Cinema Stream Connected Live! 🍿✨", { duration: 5000 });
         });
       });
     } catch (err) {
@@ -801,10 +804,10 @@ function WatchTogether({ user, roomId, socket }) {
 
       mobileService.sendNotification(
         "Virtual Cinema Live! 🍿",
-        `${data.userName || 'Partner'} started streaming NetMirror live!`
+        `${data.userName || 'Partner'} started a live cinema stream!`
       );
 
-      toast(`${data.userName || 'Partner'} started streaming NetMirror! 🍿`, { icon: '📽️', duration: 5000 });
+      toast(`${data.userName || 'Partner'} started a live cinema stream! 🍿`, { icon: '📽️', duration: 5000 });
     };
 
     const handleCinemaRequested = (data) => {
@@ -1200,6 +1203,11 @@ function WatchTogether({ user, roomId, socket }) {
       }
 
       if (!stream) {
+        if (Capacitor.isNativePlatform() && window.LoveVerseScreenShare?.start) {
+          window.LoveVerseScreenShare.start(roomId || '', partnerId || '', user?.name || 'Partner');
+          toast('Requesting Android screen capture permission...');
+          return;
+        }
         setShowMobileCinemaModal(true);
         return;
       }
@@ -1233,7 +1241,48 @@ function WatchTogether({ user, roomId, socket }) {
     }
   };
 
+  const startLocalMovieStream = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (localMovieUrl) URL.revokeObjectURL(localMovieUrl);
+    const objectUrl = URL.createObjectURL(file);
+    setLocalMovieUrl(objectUrl);
+    setActiveTab('screen_share');
+    setIsSharingScreen(true);
+    setIsReceivingStream(false);
+    setIsMuted(false);
+
+    setTimeout(() => {
+      const vid = screenVideoRef.current;
+      if (!vid) return;
+      vid.srcObject = null;
+      vid.src = objectUrl;
+      vid.play().then(() => {
+        const capStream = vid.captureStream ? vid.captureStream() : vid.mozCaptureStream?.();
+        if (capStream) {
+          mediaStreamRef.current = capStream;
+          const myPeerId = peerRef.current?.id || `loveverse_stream_${userId}`;
+          if (peerRef.current && partnerId) {
+            activePeerCallRef.current = peerRef.current.call(`loveverse_stream_${partnerId}`, capStream);
+          }
+          socket?.emit('start_cinema_stream', {
+            roomId,
+            userName: user?.name || 'Partner',
+            streamerPeerId: myPeerId,
+          });
+          toast.success(`Streaming "${file.name}" to Partner! 🎬`);
+        } else {
+          toast.error('Your browser does not support direct local video capture.');
+        }
+      }).catch(() => toast.error('Could not play selected video file.'));
+    }, 150);
+  };
+
   const stopScreenShareCinema = () => {
+    if (localMovieUrl) {
+      URL.revokeObjectURL(localMovieUrl);
+      setLocalMovieUrl('');
+    }
     try {
       activePeerCallRef.current?.close();
       activePeerCallRef.current = null;
@@ -1242,12 +1291,48 @@ function WatchTogether({ user, roomId, socket }) {
       mediaStreamRef.current.getTracks().forEach(track => track.stop());
       mediaStreamRef.current = null;
     }
+    if (Capacitor.isNativePlatform() && window.LoveVerseScreenShare?.stop) {
+      try { window.LoveVerseScreenShare.stop(); } catch (e) {}
+    }
     socket.emit("end_cinema_stream", { roomId });
     setIsSharingScreen(false);
     setIsReceivingStream(false);
     setActiveTab('youtube');
     toast.success("Virtual Cinema Ended!");
   };
+
+  useEffect(() => {
+    const handleAndroidScreenReady = async (e) => {
+      if (!e?.detail?.granted) {
+        toast.error('Screen share permission was cancelled.');
+        return;
+      }
+      try {
+        if (navigator.mediaDevices?.getDisplayMedia) {
+          const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+          mediaStreamRef.current = stream;
+          setActiveTab('screen_share');
+          setIsSharingScreen(true);
+          setIsReceivingStream(false);
+          if (peerRef.current && partnerId) {
+            activePeerCallRef.current = peerRef.current.call(`loveverse_stream_${partnerId}`, stream);
+          }
+          socket?.emit('start_cinema_stream', {
+            roomId,
+            userName: user?.name || 'Partner',
+            streamerPeerId: peerRef.current?.id || `loveverse_stream_${userId}`,
+          });
+          toast.success('Android Screen Share Active! 🍿');
+          return;
+        }
+      } catch (err) {
+        console.warn('WebView getDisplayMedia unavailable:', err);
+      }
+      toast('Permission granted! If your Android WebView blocks live tab capture, use "Stream Local Video 🎬" for HD movie streaming.', { duration: 5000 });
+    };
+    window.addEventListener('love_verse_android_screen_ready', handleAndroidScreenReady);
+    return () => window.removeEventListener('love_verse_android_screen_ready', handleAndroidScreenReady);
+  }, [roomId, partnerId, userId, socket]);
 
   const toggleMuteCinema = () => {
     if (screenVideoRef.current) {
@@ -1290,12 +1375,12 @@ function WatchTogether({ user, roomId, socket }) {
       setInputUrl('');
       toast.success("Loaded & Synced with Partner! 🎬");
     } else {
-      // Webpage link (e.g. NetMirror / OTT site): cannot play inside <video>, guide user to Cinema Screen Share
+      // Webpage link: open in new tab and guide user to Screen Share
       const safeUrl = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
       setActiveTab('screen_share');
       window.open(safeUrl, '_blank', 'noopener,noreferrer');
       setInputUrl('');
-      toast("Site opened in new tab! Click 'Start NetMirror Screen Stream' here to share it live 🍿", {
+      toast("Site opened in new tab! Click 'Start Screen Share' here to stream it live 🍿", {
         icon: '📽️',
         duration: 5000
       });
@@ -1654,12 +1739,30 @@ function WatchTogether({ user, roomId, socket }) {
               <LinkIcon size={16} className="text-rose-400 shrink-0" />
               <input
                 type="text"
-                placeholder="Paste NetMirror, YouTube, or Movie..."
+                placeholder="Paste YouTube or direct .mp4 video link..."
                 value={inputUrl}
                 onChange={(e) => setInputUrl(e.target.value)}
                 className="flex-1 bg-transparent border-none outline-none text-xs text-gray-800 font-bold"
               />
             </div>
+            {activeTab === 'youtube' && inputUrl.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  const raw = inputUrl.trim();
+                  if (!/(youtube\.com|youtu\.be)/i.test(raw) && raw.length !== 11) {
+                    return toast.error('Paste a valid YouTube link to queue');
+                  }
+                  const ytId = getYouTubeVideoId(raw);
+                  setYtQueue((q) => [...q, { id: ytId, label: `Queued #${q.length + 1}` }]);
+                  setInputUrl('');
+                  toast.success('Added to Movie Night Queue!');
+                }}
+                className="bg-rose-50 hover:bg-rose-100 text-rose-600 px-3 py-2 rounded-2xl font-black text-xs transition-all shrink-0"
+              >
+                + Queue
+              </button>
+            )}
             <button
               type="submit"
               className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-2xl font-black text-xs shadow-md transition-all flex items-center gap-1.5 shrink-0"
@@ -1681,6 +1784,15 @@ function WatchTogether({ user, roomId, socket }) {
                     className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/60 rounded-full font-bold text-xs whitespace-nowrap shrink-0 transition-all shadow-sm"
                   >
                     {preset.name}
+                  </button>
+                ))}
+                {ytQueue.map((item, idx) => (
+                  <button
+                    key={`q-${idx}-${item.id}`}
+                    onClick={() => handleSelectPreset({ id: item.id, name: item.label })}
+                    className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-600 border border-purple-200/60 rounded-full font-bold text-xs whitespace-nowrap shrink-0 transition-all shadow-sm"
+                  >
+                    🎬 {item.label}
                   </button>
                 ))}
               </div>
@@ -1749,7 +1861,7 @@ function WatchTogether({ user, roomId, socket }) {
           </div>
         )}
 
-        {/* TAB 2: VIRTUAL CINEMA SCREEN SHARE PLAYER (NETMIRROR) */}
+        {/* TAB 2: VIRTUAL CINEMA SCREEN SHARE & LOCAL MOVIE STREAM */}
         {activeTab === 'screen_share' && (
           <div className="bg-slate-950 p-4 space-y-4 text-center rounded-3xl text-white border border-slate-800 shadow-2xl">
             <div className="flex flex-wrap justify-between items-center gap-2 px-1">
@@ -1803,12 +1915,28 @@ function WatchTogether({ user, roomId, socket }) {
                     <StopCircle size={14} /> End Stream
                   </button>
                 ) : !isReceivingStream && (
-                  <button
-                    onClick={startScreenShareCinema}
-                    className="px-4 py-2 bg-rose-500 text-white rounded-xl font-black text-xs shadow-lg hover:bg-rose-600 transition-all flex items-center gap-1.5"
-                  >
-                    <Video size={14} /> Start NetMirror Screen Stream 🍿
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      ref={localFileInputRef}
+                      type="file"
+                      accept="video/*"
+                      onChange={startLocalMovieStream}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => localFileInputRef.current?.click()}
+                      className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-black text-xs shadow-lg transition-all flex items-center gap-1.5"
+                    >
+                      🎬 Stream Local Video
+                    </button>
+                    <button
+                      onClick={startScreenShareCinema}
+                      className="px-4 py-2 bg-rose-500 text-white rounded-xl font-black text-xs shadow-lg hover:bg-rose-600 transition-all flex items-center gap-1.5"
+                    >
+                      <Video size={14} /> Start Screen Share 🍿
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -2227,7 +2355,7 @@ function WatchTogether({ user, roomId, socket }) {
                 <Film size={18} /> Direct Movie URL / MP4 🎥
               </button>
               <p className="text-[11px] text-gray-400 italic leading-relaxed pt-1">
-                💡 <strong>Desktop Stream Tip:</strong> If your partner streams NetMirror from a Laptop/Desktop, your phone will automatically receive & play the live movie stream right here!
+                💡 <strong>Desktop Stream Tip:</strong> If your partner shares a screen or streams a local movie from a Laptop/Desktop, your phone will automatically receive & play the live movie stream right here!
               </p>
             </div>
 

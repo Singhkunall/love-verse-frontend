@@ -24,6 +24,7 @@ import com.google.android.gms.tasks.Task;
 public class MainActivity extends BridgeActivity {
     private static final int PERMISSION_REQUEST_CODE = 1234;
     private static final int RC_GOOGLE_SIGN_IN = 9001;
+    private static final int RC_SCREEN_CAPTURE = 9002;
     private GoogleSignInClient googleSignInClient;
 
     @Override
@@ -107,6 +108,24 @@ public class MainActivity extends BridgeActivity {
                     });
                 }
             }, "LoveVerseGoogleAuth");
+
+            webView.addJavascriptInterface(new Object() {
+                @android.webkit.JavascriptInterface
+                public void start(String roomId, String partnerId, String userName) {
+                    runOnUiThread(() -> {
+                        android.media.projection.MediaProjectionManager mpm =
+                            (android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+                        if (mpm != null) {
+                            startActivityForResult(mpm.createScreenCaptureIntent(), RC_SCREEN_CAPTURE);
+                        }
+                    });
+                }
+
+                @android.webkit.JavascriptInterface
+                public void stop() {
+                    runOnUiThread(() -> stopService(new Intent(MainActivity.this, ScreenShareService.class)));
+                }
+            }, "LoveVerseScreenShare");
 
             webView.setWebChromeClient(new com.getcapacitor.BridgeWebChromeClient(this.bridge) {
                 @Override
@@ -238,6 +257,27 @@ public class MainActivity extends BridgeActivity {
                         null
                     ));
                 }
+            }
+        } else if (requestCode == RC_SCREEN_CAPTURE) {
+            WebView wv = bridge != null ? bridge.getWebView() : null;
+            if (resultCode == RESULT_OK && data != null) {
+                Intent serviceIntent = new Intent(this, ScreenShareService.class);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(serviceIntent);
+                } else {
+                    startService(serviceIntent);
+                }
+                if (wv != null) {
+                    wv.post(() -> wv.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('love_verse_android_screen_ready', { detail: { granted: true } }));",
+                        null
+                    ));
+                }
+            } else if (wv != null) {
+                wv.post(() -> wv.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('love_verse_android_screen_ready', { detail: { granted: false } }));",
+                    null
+                ));
             }
         }
     }

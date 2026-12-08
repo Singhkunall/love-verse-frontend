@@ -319,7 +319,7 @@ const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSen
                                     handleLogout();
                                     setMobileMenuOpen(false);
                                 }}
-                                className="w-full py-2.5 bg-red-50/60 hover:bg-red-100/80 text-red-600 border border-red-200/60 rounded-2xl font-bold text-xs transition-all flex items-center justify-center gap-2 active:scale-95 shadow-sm"
+                                className="w-full py-2.5 mb-20 bg-red-50/60 hover:bg-red-100/80 text-red-600 border border-red-200/60 rounded-2xl font-bold text-xs transition-all flex items-center justify-center gap-2 active:scale-95 shadow-sm"
                             >
                                 <LogOut size={15} /> Logout from Love-Verse
                             </button>

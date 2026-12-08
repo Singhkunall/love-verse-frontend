@@ -636,6 +636,10 @@ function Dashboard() {
   }, [roomId, userId, partnerId]);
 
   const sendNudge = async () => {
+    if (!partnerId || !roomId) {
+      toast.error("Connect your partner first to send a hug! 💕");
+      return;
+    }
     try {
       // 1. Send via Socket (Real-time)
       socket.emit("send_nudge", {
@@ -1137,7 +1141,14 @@ function Dashboard() {
             <div className="space-y-1.5">
               <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">❤️ EXPLORE TOGETHER</p>
               <div 
-                onClick={() => setActiveTab('watch_together')}
+                onClick={() => {
+                  if (!isPremium) {
+                    setPremiumFeature('Watch Together Cinema');
+                    setShowPremiumModal(true);
+                    return;
+                  }
+                  setActiveTab('watch_together');
+                }}
                 className="bg-white p-3.5 rounded-3xl border border-rose-100/60 shadow-sm flex items-center justify-between cursor-pointer hover:bg-rose-50/40 transition-all app-touch-active"
               >
                 <div className="flex items-center gap-3">
