@@ -111,12 +111,24 @@ public class MainActivity extends BridgeActivity {
 
             webView.addJavascriptInterface(new Object() {
                 @android.webkit.JavascriptInterface
-                public void start(String roomId, String partnerId, String userName) {
+                public void start(String appId, String channelName, String token, int uid) {
                     runOnUiThread(() -> {
-                        android.media.projection.MediaProjectionManager mpm =
-                            (android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
-                        if (mpm != null) {
-                            startActivityForResult(mpm.createScreenCaptureIntent(), RC_SCREEN_CAPTURE);
+                        Intent serviceIntent = new Intent(MainActivity.this, ScreenShareService.class);
+                        serviceIntent.putExtra("appId", appId);
+                        serviceIntent.putExtra("channelName", channelName);
+                        serviceIntent.putExtra("token", token);
+                        serviceIntent.putExtra("uid", uid);
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(serviceIntent);
+                        } else {
+                            startService(serviceIntent);
+                        }
+                        WebView wv = bridge != null ? bridge.getWebView() : null;
+                        if (wv != null) {
+                            wv.post(() -> wv.evaluateJavascript(
+                                "window.dispatchEvent(new CustomEvent('love_verse_android_screen_ready', { detail: { started: true } }));",
+                                null
+                            ));
                         }
                     });
                 }
