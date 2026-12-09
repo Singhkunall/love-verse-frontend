@@ -54,10 +54,16 @@ public class ScreenShareService extends Service {
             .setOngoing(true)
             .build();
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+        } catch (SecurityException | IllegalStateException e) {
+            Log.e(TAG, "Unable to start mediaProjection foreground service", e);
+            stopSelf();
+            return START_NOT_STICKY;
         }
 
         if (intent != null) {
@@ -118,8 +124,8 @@ public class ScreenShareService extends Service {
 
             String safeToken = (token != null && !token.isEmpty()) ? token : null;
             mRtcEngine.joinChannel(safeToken, channelName, uid, options);
-        } catch (Exception e) {
-            Log.e(TAG, "Failed to start Agora screen capture", e);
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to start Agora screen capture", t);
         }
     }
 

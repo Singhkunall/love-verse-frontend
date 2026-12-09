@@ -1294,15 +1294,7 @@ function WatchTogether({ user, roomId, socket }) {
           } catch (tokenErr) {}
 
           window.LoveVerseScreenShare.start(targetAppId, voiceChannel, screenToken, screenUid);
-          setActiveTab('screen_share');
-          setIsSharingScreen(true);
-          setIsReceivingStream(false);
-          socket?.emit('start_cinema_stream', {
-            roomId,
-            userName: user?.name || 'Partner',
-            isAndroidNative: true
-          });
-          toast.success('Android Live Screen Share Started! Switch to Instagram or any app 🍿');
+          toast('Allow screen recording permission to start sharing 📱', { duration: 3000 });
           return;
         }
         setShowMobileCinemaModal(true);
@@ -1402,6 +1394,18 @@ function WatchTogether({ user, roomId, socket }) {
     const handleAndroidScreenReady = async (e) => {
       if (!e?.detail?.granted) {
         toast.error('Screen share permission was cancelled.');
+        return;
+      }
+      if (e?.detail?.isNativeAgora) {
+        setActiveTab('screen_share');
+        setIsSharingScreen(true);
+        setIsReceivingStream(false);
+        socket?.emit('start_cinema_stream', {
+          roomId,
+          userName: user?.name || 'Partner',
+          isAndroidNative: true
+        });
+        toast.success('Android Live Screen Share Started! Switch to Instagram or any app 🍿');
         return;
       }
       try {
