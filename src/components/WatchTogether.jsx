@@ -3,9 +3,9 @@ import ReactDOM from 'react-dom';
 import { 
   PlaySquare, Link as LinkIcon, Search, Sparkles, Film, AlertCircle, Tv, Monitor, 
   ExternalLink, Globe, Play, RefreshCw, Video, StopCircle, Maximize2, Volume2, 
-  VolumeX, Minimize2, Radio, Mic, MicOff, PhoneOff, VideoOff, GripVertical, 
+  VolumeX, Minimize2, Radio, Mic, MicOff, Phone, PhoneOff, VideoOff, GripVertical, 
   MessageSquare, Send, Heart, Flame, Smile, ThumbsUp, X, ShieldCheck, Sliders, 
-  Volume1, Info, Bell, Smartphone 
+  Volume1, Info, Bell, Smartphone, Loader2
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Peer from 'peerjs';
@@ -90,6 +90,9 @@ function WatchTogether({ user, roomId, socket }) {
   const [isAudioDucking, setIsAudioDucking] = useState(true);
   const [isPartnerSpeaking, setIsPartnerSpeaking] = useState(false);
   const [showMobileCinemaModal, setShowMobileCinemaModal] = useState(false);
+  const [showOttGuideModal, setShowOttGuideModal] = useState(false);
+  const [isConnectingVoice, setIsConnectingVoice] = useState(false);
+  const [isStartingShare, setIsStartingShare] = useState(false);
 
   // Audio Processing Refs
   const audioCtxRef = useRef(null);
@@ -947,7 +950,6 @@ function WatchTogether({ user, roomId, socket }) {
     const handleCinemaReaction = (data) => {
       const reactionId = Date.now() + Math.random();
       setFloatingReactions(prev => [...prev, { id: reactionId, emoji: data.emoji, leftPos: data.leftPos || 50 }]);
-      toast(`${data.senderName || 'Partner'} reacted ${data.emoji}!`, { duration: 2000 });
       setTimeout(() => {
         setFloatingReactions(prev => prev.filter(r => r.id !== reactionId));
       }, 3000);
@@ -1286,6 +1288,7 @@ function WatchTogether({ user, roomId, socket }) {
 
   // LIVE VOICE & CAMERA CHAT TOGGLE (AGORA RTC)
   const toggleVoiceChatWatch = async () => {
+    if (isConnectingVoice) return;
     if (isVoiceConnected) {
       try {
         stopVoiceGate();
@@ -1320,6 +1323,7 @@ function WatchTogether({ user, roomId, socket }) {
       setIsPartnerSpeaking(false);
       toast.success("Voice & Video Disconnected");
     } else {
+      setIsConnectingVoice(true);
       const wasPassive = agoraModeRef.current === 'passive';
       let joinedClient = null;
       try {
@@ -1379,6 +1383,8 @@ function WatchTogether({ user, roomId, socket }) {
         }
         setIsVoiceConnected(false);
         toast.error("Could not start Voice Chat. Check mic permission!");
+      } finally {
+        setIsConnectingVoice(false);
       }
     }
   };
@@ -1428,6 +1434,8 @@ function WatchTogether({ user, roomId, socket }) {
   };
 
   const startScreenShareCinema = async () => {
+    if (isStartingShare) return;
+    setIsStartingShare(true);
     try {
       let stream = null;
 
@@ -1528,6 +1536,8 @@ function WatchTogether({ user, roomId, socket }) {
     } catch (err) {
       console.error("Screen share error:", err);
       setShowMobileCinemaModal(true);
+    } finally {
+      setIsStartingShare(false);
     }
   };
 
@@ -1728,7 +1738,7 @@ function WatchTogether({ user, roomId, socket }) {
 
   const glassStyle = "bg-white/80 backdrop-blur-2xl border border-white/60 shadow-xl rounded-[2.5rem]";
 
-  // Shared Draggable Camera PIP Component (unique DOM IDs via idSuffix)
+  // Shared Draggable Camera PIP Component (top-right below reaction FAB so bottom seek bar stays clear)
   const renderPipCameraOverlay = (idSuffix = '') => {
     if (!isVoiceConnected || (!isCameraOn && !hasRemoteVideo)) {
       return null;
@@ -1739,16 +1749,16 @@ function WatchTogether({ user, roomId, socket }) {
         style={{
           transform: `translate(${pipPosition.x}px, ${pipPosition.y}px)`
         }}
-        className="absolute bottom-20 right-6 z-50 flex flex-col items-end gap-2 animate-in fade-in zoom-in-95 duration-300 pointer-events-auto touch-none select-none"
+        className={`absolute ${isCinemaFullscreen ? 'top-28 right-4' : 'top-16 right-3'} z-50 flex flex-col items-end gap-2 pointer-events-auto touch-none select-none`}
       >
         <div
           onMouseDown={(e) => handleDragStart(e.clientX, e.clientY)}
           onTouchStart={(e) => e.touches?.[0] && handleDragStart(e.touches[0].clientX, e.touches[0].clientY)}
-          className="relative w-32 h-48 md:w-44 md:h-60 rounded-3xl overflow-hidden border-2 border-rose-500/80 shadow-2xl bg-slate-950 cursor-grab active:cursor-grabbing group hover:border-pink-400 transition-all duration-300"
+          className="relative w-24 h-32 sm:w-36 sm:h-48 rounded-2xl overflow-hidden border-2 border-rose-500/80 shadow-2xl bg-slate-950 cursor-grab active:cursor-grabbing group hover:border-pink-400 transition-all duration-300"
         >
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-md px-2.5 py-0.5 rounded-full text-white/80 z-30 flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
-            <GripVertical size={10} />
-            <span className="text-[8px] font-black uppercase tracking-widest">Drag Me</span>
+          <div className="absolute top-1.5 left-1/2 -translate-x-1/2 bg-black/70 backdrop-blur-md px-2 py-0.5 rounded-full text-white z-30 flex items-center gap-1 opacity-85 group-hover:opacity-100 transition-opacity">
+            <GripVertical size={12} />
+            <span className="text-xs font-semibold">Drag</span>
           </div>
 
           {/* MAIN STREAM: Render Remote video if active, else Local video if active */}
@@ -1760,7 +1770,7 @@ function WatchTogether({ user, roomId, socket }) {
 
           {/* SECONDARY INSET STREAM: Only if BOTH remote & local videos are active! */}
           {hasRemoteVideo && isCameraOn && (
-            <div className="absolute bottom-2 right-2 w-14 h-20 md:w-16 md:h-24 rounded-2xl overflow-hidden border-2 border-white shadow-lg bg-black z-20">
+            <div className="absolute bottom-1.5 right-1.5 w-10 h-14 sm:w-14 sm:h-20 rounded-xl overflow-hidden border-2 border-white shadow-lg bg-black z-20">
               <div id={`watch-local-video${idSuffix}`} className="w-full h-full object-cover" />
             </div>
           )}
@@ -1769,35 +1779,37 @@ function WatchTogether({ user, roomId, socket }) {
     );
   };
 
-  // Shared Translucent In-Movie Chat Component
+  // Shared Translucent In-Movie Chat Component (top-left so bottom YouTube controls are never blocked)
   const renderTranslucentChatOverlay = () => (
     isTranslucentChatOpen ? (
-      <div className="absolute bottom-6 left-6 z-50 w-72 md:w-80 max-h-72 bg-black/50 backdrop-blur-xl border border-white/20 rounded-3xl p-3.5 shadow-2xl flex flex-col gap-2 text-white animate-in fade-in zoom-in-95 pointer-events-auto text-left">
-        <div className="flex items-center justify-between border-b border-white/10 pb-2">
+      <div className={`absolute ${isCinemaFullscreen ? 'top-16 left-4' : 'top-3 left-3'} z-50 w-64 sm:w-80 max-h-48 sm:max-h-64 bg-black/75 backdrop-blur-xl border border-white/20 rounded-2xl p-3 shadow-2xl flex flex-col gap-2 text-white pointer-events-auto text-left`}>
+        <div className="flex items-center justify-between border-b border-white/15 pb-1.5">
           <div className="flex items-center gap-1.5">
             <MessageSquare size={14} className="text-rose-400" />
-            <span className="text-[11px] font-black uppercase tracking-wider text-rose-100">Translucent Movie Chat</span>
+            <span className="text-xs font-bold text-rose-100">Movie Chat</span>
           </div>
           <button
+            type="button"
             onClick={() => setIsTranslucentChatOpen(false)}
-            className="text-[10px] bg-white/10 hover:bg-white/20 px-2 py-0.5 rounded-full font-bold transition-all"
+            aria-label="Close movie chat"
+            className="min-h-[44px] min-w-[44px] -my-2 -mr-1 flex items-center justify-center text-xs text-gray-200 hover:text-white rounded-full font-semibold transition-all"
           >
-            Hide ✖
+            <X size={16} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto max-h-40 space-y-2 pr-1 text-xs">
+        <div className="flex-1 overflow-y-auto max-h-24 sm:max-h-36 space-y-2 pr-1 text-xs">
           {cinemaMessages.length === 0 ? (
-            <p className="text-[10px] text-gray-300 font-bold italic text-center py-4">
-              Chat live over movie! Messages appear transparently 💕
+            <p className="text-xs text-gray-200 font-medium text-center py-3">
+              Chat live over the movie
             </p>
           ) : (
             cinemaMessages.map((msg, idx) => {
               const isMe = msg.sender === userId;
               return (
                 <div key={idx} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                  <span className="text-[9px] text-rose-200 font-bold mb-0.5">{isMe ? 'You' : msg.senderName}</span>
-                  <div className={`px-3 py-1.5 rounded-2xl text-[11px] font-bold max-w-[90%] backdrop-blur-md ${isMe ? 'bg-rose-500/80 text-white rounded-br-none' : 'bg-white/20 text-white rounded-bl-none'
+                  <span className="text-xs text-rose-200 font-semibold mb-0.5">{isMe ? 'You' : msg.senderName}</span>
+                  <div className={`px-3 py-1.5 rounded-2xl text-xs font-medium max-w-[90%] backdrop-blur-md ${isMe ? 'bg-rose-500/85 text-white rounded-br-none' : 'bg-white/20 text-white rounded-bl-none'
                     }`}>
                     {msg.message}
                   </div>
@@ -1811,32 +1823,34 @@ function WatchTogether({ user, roomId, socket }) {
         <form onSubmit={handleSendChatMessage} className="flex gap-1.5 pt-1">
           <input
             type="text"
-            placeholder="Type comment..."
+            placeholder="Type a message..."
             value={chatInput}
             onChange={(e) => setChatInput(e.target.value)}
-            className="flex-1 bg-white/10 border border-white/20 rounded-xl px-3 py-1.5 text-xs text-white placeholder-gray-300 font-bold outline-none focus:border-rose-400"
+            className="flex-1 min-h-[44px] bg-white/15 border border-white/25 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-300 font-medium outline-none focus:border-rose-400"
           />
           <button
             type="submit"
-            className="px-3 py-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-black text-xs shadow-md transition-all shrink-0 flex items-center justify-center"
+            aria-label="Send chat message"
+            className="min-h-[44px] min-w-[44px] bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-bold text-xs shadow-md transition-all shrink-0 flex items-center justify-center"
           >
-            <Send size={12} />
+            <Send size={15} />
           </button>
         </form>
       </div>
     ) : (
       <button
+        type="button"
         onClick={() => {
           setIsTranslucentChatOpen(true);
           setUnreadCinemaMsgs(0);
         }}
-        className="absolute bottom-6 left-6 z-50 px-3 py-2 bg-black/60 hover:bg-black/80 backdrop-blur-xl border border-white/20 rounded-full text-white text-xs font-black shadow-xl flex items-center gap-1.5 transition-all active:scale-95 pointer-events-auto"
-        title="Open Translucent Movie Chat"
+        aria-label="Open movie chat"
+        className={`absolute ${isCinemaFullscreen ? 'top-16 left-4' : 'top-3 left-3'} z-50 min-h-[44px] min-w-[44px] px-3.5 py-2 bg-black/70 hover:bg-black/85 backdrop-blur-xl border border-white/25 rounded-full text-white text-xs font-bold shadow-xl flex items-center gap-1.5 transition-all active:scale-95 pointer-events-auto`}
       >
-        <MessageSquare size={14} className="text-rose-400" />
+        <MessageSquare size={15} className="text-rose-400" />
         <span className="hidden sm:inline">Chat</span>
         {unreadCinemaMsgs > 0 && (
-          <span className="px-1.5 py-0.2 bg-rose-500 text-white rounded-full text-[10px] font-black animate-pulse">
+          <span className="px-1.5 py-0.5 bg-rose-500 text-white rounded-full text-xs font-bold">
             {unreadCinemaMsgs}
           </span>
         )}
@@ -1844,36 +1858,39 @@ function WatchTogether({ user, roomId, socket }) {
     )
   );
 
-  // Shared Floating Reaction FAB Button Component
+  // Shared Floating Reaction FAB Button Component (top-right, 44px touch targets)
   const renderReactionFab = () => (
-    <div className="absolute bottom-6 right-6 z-50 flex flex-col items-end gap-2 pointer-events-auto">
+    <div className={`absolute ${isCinemaFullscreen ? 'top-16 right-4' : 'top-3 right-3'} z-50 flex flex-col items-end gap-2 pointer-events-auto`}>
+      <button
+        type="button"
+        onClick={() => {
+          if (navigator.vibrate) navigator.vibrate(20);
+          setShowEmojiFab(!showEmojiFab);
+        }}
+        aria-label="Send floating emoji reaction"
+        className="w-11 h-11 min-h-[44px] min-w-[44px] bg-rose-500 hover:bg-rose-600 text-white rounded-full flex items-center justify-center shadow-2xl border-2 border-white/40 transition-all active:scale-95"
+      >
+        <Sparkles size={18} />
+      </button>
       {showEmojiFab && (
-        <div className="flex items-center gap-1 bg-black/80 backdrop-blur-xl border border-white/20 p-1.5 rounded-2xl shadow-2xl animate-in fade-in zoom-in-95">
+        <div className="flex items-center gap-1 bg-black/85 backdrop-blur-xl border border-white/20 p-1.5 rounded-2xl shadow-2xl">
           {QUICK_EMOJIS.map((emoji, index) => (
             <button
+              type="button"
               key={index}
+              aria-label={`React with ${emoji}`}
               onClick={() => {
                 if (navigator.vibrate) navigator.vibrate(30);
                 triggerEmojiReaction(emoji);
                 setShowEmojiFab(false);
               }}
-              className="w-9 h-9 hover:bg-white/20 rounded-xl text-xl flex items-center justify-center transition-all active:scale-95"
+              className="w-11 h-11 min-h-[44px] min-w-[44px] hover:bg-white/20 rounded-xl text-xl flex items-center justify-center transition-all active:scale-95"
             >
               {emoji}
             </button>
           ))}
         </div>
       )}
-      <button
-        onClick={() => {
-          if (navigator.vibrate) navigator.vibrate(20);
-          setShowEmojiFab(!showEmojiFab);
-        }}
-        className="w-11 h-11 bg-gradient-to-tr from-rose-500 to-pink-500 text-white rounded-full flex items-center justify-center shadow-2xl border-2 border-white/40 transition-all hover:scale-110 active:scale-95"
-        title="Pop Floating Emoji Reaction 💖"
-      >
-        <Sparkles size={18} />
-      </button>
     </div>
   );
 
@@ -1887,60 +1904,66 @@ function WatchTogether({ user, roomId, socket }) {
           setShowFsControls(true);
         }}
         onMouseLeave={resetFsControlsTimer}
-        className={`absolute top-4 left-4 right-4 z-50 flex items-center justify-between bg-black/70 backdrop-blur-xl border border-white/15 px-4 py-2 rounded-full text-white shadow-2xl pointer-events-auto transition-all duration-300 ${
+        className={`absolute top-3 left-3 right-3 z-50 flex items-center justify-between bg-black/75 backdrop-blur-xl border border-white/20 px-4 py-1.5 rounded-full text-white shadow-2xl pointer-events-auto transition-all duration-300 ${
           showFsControls ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-4 pointer-events-none'
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-2.5 h-2.5 rounded-full bg-green-500 animate-ping shrink-0" />
-          <span className="text-xs font-black truncate text-white">
-            {isSharingScreen ? 'Virtual Cinema Stream Live! 📽️' : isReceivingStream ? `${streamerName || 'Partner'}'s Stream Live! 🍿` : 'Watch Together Fullscreen 🍿'}
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0" />
+          <span className="text-xs font-bold truncate text-white">
+            {isSharingScreen ? 'Live Stream Active' : isReceivingStream ? `${streamerName || 'Partner'}'s Stream` : 'Watch Together'}
           </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {isVoiceConnected && (
             <>
               <button
+                type="button"
                 onClick={toggleMicMuteWatch}
-                className={`p-2 rounded-full transition-all flex items-center justify-center ${
-                  isVoiceMicMuted ? 'bg-red-500/30 text-red-300' : 'bg-white/10 hover:bg-white/20 text-emerald-300'
+                aria-label={isVoiceMicMuted ? 'Unmute microphone' : 'Mute microphone'}
+                className={`min-h-[44px] min-w-[44px] rounded-full transition-all flex items-center justify-center ${
+                  isVoiceMicMuted ? 'bg-red-500/30 text-red-200' : 'bg-white/10 hover:bg-white/20 text-emerald-300'
                 }`}
-                title={isVoiceMicMuted ? 'Unmute Mic' : 'Mute Mic'}
               >
-                {isVoiceMicMuted ? <MicOff size={15} /> : <Mic size={15} />}
+                {isVoiceMicMuted ? <MicOff size={16} /> : <Mic size={16} />}
               </button>
               <button
+                type="button"
                 onClick={toggleCameraWatch}
-                className={`p-2 rounded-full transition-all flex items-center justify-center ${
-                  isCameraOn ? 'bg-purple-500/40 text-purple-200' : 'bg-white/10 hover:bg-white/20 text-gray-300'
+                aria-label={isCameraOn ? 'Turn off camera' : 'Turn on camera'}
+                className={`min-h-[44px] min-w-[44px] rounded-full transition-all flex items-center justify-center ${
+                  isCameraOn ? 'bg-rose-500/40 text-rose-200' : 'bg-white/10 hover:bg-white/20 text-gray-200'
                 }`}
-                title={isCameraOn ? 'Turn Off Camera' : 'Turn On Camera'}
               >
-                {isCameraOn ? <Video size={15} /> : <VideoOff size={15} />}
+                {isCameraOn ? <Video size={16} /> : <VideoOff size={16} />}
               </button>
             </>
           )}
           {activeTab !== 'youtube' && (
             <button
+              type="button"
               onClick={() => setVideoFitCover(prev => !prev)}
-              className="px-2.5 py-1 bg-white/10 hover:bg-white/20 rounded-full text-[10px] font-black text-gray-200 transition-all"
-              title="Toggle Fit / Fill Screen"
+              aria-label="Toggle video fit or fill"
+              className="min-h-[44px] px-3 bg-white/10 hover:bg-white/20 rounded-full text-xs font-bold text-gray-100 transition-all"
             >
               {videoFitCover ? 'Fit' : 'Fill'}
             </button>
           )}
           <button
+            type="button"
             onClick={() => setIsTranslucentChatOpen(!isTranslucentChatOpen)}
-            className="p-2 bg-white/10 hover:bg-white/20 rounded-full transition-all text-rose-300 flex items-center justify-center"
-            title="Toggle Movie Chat"
+            aria-label="Toggle movie chat"
+            className="min-h-[44px] min-w-[44px] bg-white/10 hover:bg-white/20 rounded-full transition-all text-rose-300 flex items-center justify-center"
           >
-            <MessageSquare size={15} />
+            <MessageSquare size={16} />
           </button>
           <button
+            type="button"
             onClick={handleFullscreenCinema}
-            className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-full font-black text-xs transition-all flex items-center gap-1 shadow-md"
+            aria-label="Exit fullscreen"
+            className="min-h-[44px] px-3.5 bg-rose-600 hover:bg-rose-700 text-white rounded-full font-bold text-xs transition-all flex items-center gap-1 shadow-md"
           >
-            <X size={14} /> Exit
+            <X size={15} /> Exit
           </button>
         </div>
       </div>
@@ -1988,165 +2011,72 @@ function WatchTogether({ user, roomId, socket }) {
             transform: translateY(-240px) scale(1);
           }
         }
+
+        @media (prefers-reduced-motion: reduce) {
+          .floating-emoji-item, .animate-ping, .animate-pulse, .animate-bounce {
+            animation: none !important;
+          }
+        }
       `}</style>
 
-      {/* 1. TOP PURPLE/PINK VOICE & CAMERA CHAT BANNER */}
-      <div className="bg-gradient-to-r from-purple-600 via-pink-600 to-rose-500 rounded-[2rem] p-4 text-white shadow-xl flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white shrink-0 shadow-inner">
-            <Radio size={20} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h4 className="text-xs md:text-sm font-black uppercase tracking-wider text-white">MOVIE VOICE & CAMERA CHAT</h4>
-              <span className="px-2 py-0.5 bg-white/20 backdrop-blur-md rounded-full text-[9px] font-black uppercase border border-white/30 text-rose-100">
-                ANTI-ECHO ✓
-              </span>
-              {isPartnerSpeaking && (
-                <span className="px-2 py-0.5 bg-emerald-400/90 rounded-full text-[9px] font-black uppercase text-emerald-950 animate-pulse">
-                  🎙️ Partner speaking
-                </span>
-              )}
-            </div>
-            <p className="text-[10px] md:text-[11px] font-medium text-pink-100 mt-0.5">Connect mic & camera to talk live during movie</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
+      {/* 1. COMPACT MODE TABS + PRESENCE + OTT HELP */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex bg-white/85 backdrop-blur-xl p-1 rounded-2xl border border-rose-100 shadow-sm overflow-x-auto gap-1">
           <button
-            onClick={() => setShowEchoSettings(!showEchoSettings)}
-            className="px-3 py-2 bg-white/15 hover:bg-white/25 rounded-2xl font-bold text-xs border border-white/30 backdrop-blur-md text-white transition-all flex items-center gap-1.5"
+            type="button"
+            onClick={() => setActiveTab('youtube')}
+            className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${activeTab === 'youtube' ? 'bg-rose-500 text-white shadow-md' : 'text-gray-700 hover:bg-rose-50'}`}
           >
-            <ShieldCheck size={14} className="text-emerald-300" /> Echo Shield: Auto
+            <PlaySquare size={15} /> YouTube
           </button>
           <button
-            onClick={toggleVoiceChatWatch}
-            className="px-4 py-2 bg-white text-rose-600 hover:bg-rose-50 rounded-2xl font-black text-xs shadow-md transition-all flex items-center gap-1.5 active:scale-95"
+            type="button"
+            onClick={() => setActiveTab('screen_share')}
+            className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${activeTab === 'screen_share' ? 'bg-rose-500 text-white shadow-md' : 'text-gray-700 hover:bg-rose-50'}`}
           >
-            <Mic size={14} /> {isVoiceConnected ? 'Disconnect' : 'Connect Voice & Video'}
+            <Monitor size={15} /> Cinema
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('reels')}
+            className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${activeTab === 'reels' ? 'bg-rose-500 text-white shadow-md' : 'text-gray-700 hover:bg-rose-50'}`}
+          >
+            <Smartphone size={15} /> Reels
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('direct')}
+            className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${activeTab === 'direct' ? 'bg-rose-500 text-white shadow-md' : 'text-gray-700 hover:bg-rose-50'}`}
+          >
+            <Film size={15} /> Direct
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border ${
+            partnerId ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-gray-100 text-gray-600 border-gray-200'
+          }`}>
+            <span className={`w-2 h-2 rounded-full ${partnerId ? 'bg-emerald-500' : 'bg-gray-400'}`} />
+            {partnerId ? (isPartnerSpeaking ? 'Partner speaking' : 'Partner paired') : 'No partner'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowOttGuideModal(true)}
+            aria-label="How to watch Netflix or OTT together"
+            className="min-h-[44px] px-3 py-2 bg-white/85 hover:bg-rose-50 text-gray-700 border border-rose-100 rounded-2xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all"
+          >
+            <Info size={15} className="text-rose-500" />
+            <span className="hidden sm:inline">OTT Guide</span>
           </button>
         </div>
       </div>
 
-      {/* 2. SCROLLABLE TAB PILLS */}
-      <div className="flex bg-white/80 backdrop-blur-xl p-1 rounded-2xl border border-gray-200 shadow-sm overflow-x-auto gap-1">
-        <button
-          onClick={() => setActiveTab('youtube')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${activeTab === 'youtube' ? 'bg-rose-500 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
-        >
-          🍿 YouTube
-        </button>
-        <button
-          onClick={() => setActiveTab('screen_share')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${activeTab === 'screen_share' ? 'bg-rose-500 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
-        >
-          📽️ Cinema
-        </button>
-        <button
-          onClick={() => setActiveTab('reels')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${activeTab === 'reels' ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
-        >
-          📱 Reels
-        </button>
-        <button
-          onClick={() => setActiveTab('direct')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${activeTab === 'direct' ? 'bg-rose-500 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
-        >
-          🎥 Direct
-        </button>
-        <button
-          onClick={() => setActiveTab('ott_guide')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${activeTab === 'ott_guide' ? 'bg-rose-500 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
-        >
-          🎬 OTT Guide
-        </button>
-      </div>
-
-      {/* 3. PROMINENT VIDEO PLAYER & SEARCH */}
+      {/* 2. HERO VIDEO PLAYER & COMPACT URL INPUT */}
       <div className="space-y-3">
-        {/* URL INPUT FOR YOUTUBE AND DIRECT MOVIE TABS */}
-        {activeTab !== 'ott_guide' && activeTab !== 'screen_share' && activeTab !== 'reels' && (
-          <form onSubmit={handleLoadVideo} className={`${glassStyle} p-2.5 flex gap-2`}>
-            <div className="flex-1 flex items-center gap-2 bg-gray-50 rounded-2xl px-3 py-2 border border-gray-100">
-              <LinkIcon size={16} className="text-rose-400 shrink-0" />
-              <input
-                type="text"
-                placeholder="Paste YouTube or direct .mp4 video link..."
-                value={inputUrl}
-                onChange={(e) => setInputUrl(e.target.value)}
-                className="flex-1 bg-transparent border-none outline-none text-xs text-gray-800 font-bold"
-              />
-            </div>
-            {activeTab === 'youtube' && inputUrl.trim() && (
-              <button
-                type="button"
-                onClick={() => {
-                  const raw = inputUrl.trim();
-                  if (!/(youtube\.com|youtu\.be)/i.test(raw) && raw.length !== 11) {
-                    return toast.error('Paste a valid YouTube link to queue');
-                  }
-                  const ytId = getYouTubeVideoId(raw);
-                  setYtQueue((q) => [...q, { id: ytId, label: `Queued #${q.length + 1}` }]);
-                  setInputUrl('');
-                  toast.success('Added to Movie Night Queue!');
-                }}
-                className="bg-rose-50 hover:bg-rose-100 text-rose-600 px-3 py-2 rounded-2xl font-black text-xs transition-all shrink-0"
-              >
-                + Queue
-              </button>
-            )}
-            <button
-              type="submit"
-              className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-2xl font-black text-xs shadow-md transition-all flex items-center gap-1.5 shrink-0"
-            >
-              <Search size={14} /> Load
-            </button>
-          </form>
-        )}
-
         {/* TAB 1: YOUTUBE PLAYER */}
         {activeTab === 'youtube' && (
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                {PRESET_VIDEOS.map((preset, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => handleSelectPreset(preset)}
-                    className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/60 rounded-full font-bold text-xs whitespace-nowrap shrink-0 transition-all shadow-sm"
-                  >
-                    {preset.name}
-                  </button>
-                ))}
-                {ytQueue.map((item, idx) => (
-                  <button
-                    key={`q-${idx}-${item.id}`}
-                    onClick={() => handleSelectPreset({ id: item.id, name: item.label })}
-                    className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-600 border border-purple-200/60 rounded-full font-bold text-xs whitespace-nowrap shrink-0 transition-all shadow-sm"
-                  >
-                    🎬 {item.label}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  onClick={() => setIsTheaterMode(prev => !prev)}
-                  className={`px-2.5 py-1.5 rounded-xl font-bold text-xs transition-all border ${isTheaterMode ? 'bg-rose-500 text-white border-rose-500' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
-                  title="Toggle Theater Mode"
-                >
-                  🎭
-                </button>
-                <button
-                  onClick={handleFullscreenCinema}
-                  className="px-3 py-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-black text-xs transition-all flex items-center gap-1 shadow-sm"
-                  title="Watch Together Fullscreen (with Camera & Chat)"
-                >
-                  <Maximize2 size={13} />
-                  <span className="hidden sm:inline">Fullscreen</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Video Player Container */}
+            {/* Video Player Container (Hero first above the fold) */}
             <div
               ref={youtubeContainerRef}
               onMouseMove={isCinemaFullscreen ? resetFsControlsTimer : undefined}
@@ -2189,6 +2119,51 @@ function WatchTogether({ user, roomId, socket }) {
                 ))}
               </div>
             </div>
+
+            {/* Presets, Queue & Theater/Fullscreen */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {PRESET_VIDEOS.map((preset, idx) => (
+                  <button
+                    type="button"
+                    key={idx}
+                    onClick={() => handleSelectPreset(preset)}
+                    className="min-h-[44px] px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/70 rounded-full font-semibold text-xs whitespace-nowrap shrink-0 transition-all shadow-sm"
+                  >
+                    {preset.name}
+                  </button>
+                ))}
+                {ytQueue.map((item, idx) => (
+                  <button
+                    type="button"
+                    key={`q-${idx}-${item.id}`}
+                    onClick={() => handleSelectPreset({ id: item.id, name: item.label })}
+                    className="min-h-[44px] px-3.5 py-2 bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-200 rounded-full font-semibold text-xs whitespace-nowrap shrink-0 transition-all shadow-sm"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsTheaterMode(prev => !prev)}
+                  aria-label="Toggle Theater Mode"
+                  className={`min-h-[44px] px-3 py-2 rounded-xl font-semibold text-xs transition-all border ${isTheaterMode ? 'bg-rose-500 text-white border-rose-500' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}
+                >
+                  Theater
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFullscreenCinema}
+                  aria-label="Enter Fullscreen"
+                  className="min-h-[44px] px-3.5 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 shadow-sm"
+                >
+                  <Maximize2 size={14} />
+                  <span className="hidden sm:inline">Fullscreen</span>
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -2197,42 +2172,46 @@ function WatchTogether({ user, roomId, socket }) {
           <div className="bg-slate-950 p-4 space-y-4 text-center rounded-3xl text-white border border-slate-800 shadow-2xl">
             <div className="flex flex-wrap justify-between items-center gap-2 px-1">
               <div className="flex items-center gap-2">
-                <span className={`w-3 h-3 rounded-full ${isSharingScreen || isReceivingStream ? 'bg-green-500 animate-ping' : 'bg-gray-400'}`} />
-                <h4 className="text-xs md:text-sm font-black text-white">
+                <span className={`w-2.5 h-2.5 rounded-full ${isSharingScreen || isReceivingStream ? 'bg-emerald-400' : 'bg-gray-400'}`} />
+                <h4 className="text-xs sm:text-sm font-bold text-white">
                   {isSharingScreen
-                    ? activeTab === 'reels' ? 'Live Reels Screen Sharing! 📱✨' : 'Virtual Cinema Stream Active! 📽️'
+                    ? activeTab === 'reels' ? 'Live Reels Screen Sharing' : 'Virtual Cinema Stream Active'
                     : isReceivingStream
-                    ? `${streamerName || 'Partner'}'s Live Screen! 🍿`
-                    : activeTab === 'reels' ? 'Live Instagram Reels Together 📱' : 'Virtual Cinema Mode'}
+                    ? `${streamerName || 'Partner'}'s Live Screen`
+                    : activeTab === 'reels' ? 'Live Instagram Reels Together' : 'Virtual Cinema Mode'}
                 </h4>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {(isSharingScreen || isReceivingStream) && (
                   <>
                     {isReceivingStream && (
                       <button
+                        type="button"
                         onClick={toggleMuteCinema}
-                        className="p-2 bg-white/10 hover:bg-white/20 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1"
-                        title={isMuted ? "Unmute Stream" : "Mute Stream"}
+                        aria-label={isMuted ? 'Unmute stream audio' : 'Mute stream audio'}
+                        className="min-h-[44px] min-w-[44px] p-2 bg-white/10 hover:bg-white/20 text-white rounded-xl font-semibold text-xs transition-all flex items-center justify-center"
                       >
-                        {isMuted ? <VolumeX size={14} className="text-rose-400" /> : <Volume2 size={14} className="text-emerald-400" />}
+                        {isMuted ? <VolumeX size={16} className="text-rose-400" /> : <Volume2 size={16} className="text-emerald-400" />}
                       </button>
                     )}
 
                     <button
+                      type="button"
                       onClick={() => setIsTranslucentChatOpen(!isTranslucentChatOpen)}
-                      className="p-2 bg-white/10 hover:bg-white/20 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1"
-                      title="Toggle In-Movie Chat Overlay"
+                      aria-label="Toggle in-movie chat overlay"
+                      className="min-h-[44px] min-w-[44px] p-2 bg-white/10 hover:bg-white/20 text-white rounded-xl font-semibold text-xs transition-all flex items-center justify-center"
                     >
-                      <MessageSquare size={14} className={isTranslucentChatOpen ? "text-rose-400" : "text-gray-300"} />
+                      <MessageSquare size={16} className={isTranslucentChatOpen ? "text-rose-400" : "text-gray-200"} />
                     </button>
 
                     <button
+                      type="button"
                       onClick={handleFullscreenCinema}
-                      className="px-3 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 rounded-xl font-black text-xs transition-all flex items-center gap-1"
+                      aria-label={isCinemaFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                      className="min-h-[44px] px-3.5 py-2 bg-rose-500/25 hover:bg-rose-500/35 text-rose-200 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5"
                     >
-                      {isCinemaFullscreen ? <X size={14} /> : <Maximize2 size={14} />}
+                      {isCinemaFullscreen ? <X size={15} /> : <Maximize2 size={15} />}
                       <span>{isCinemaFullscreen ? 'Exit' : 'Fullscreen'}</span>
                     </button>
                   </>
@@ -2240,13 +2219,14 @@ function WatchTogether({ user, roomId, socket }) {
 
                 {isSharingScreen ? (
                   <button
+                    type="button"
                     onClick={stopScreenShareCinema}
-                    className="px-4 py-2 bg-rose-600 text-white rounded-xl font-black text-xs shadow-lg hover:bg-rose-700 transition-all flex items-center gap-1.5"
+                    className="min-h-[44px] px-4 py-2 bg-rose-600 text-white rounded-xl font-bold text-xs shadow-lg hover:bg-rose-700 transition-all flex items-center gap-1.5"
                   >
-                    <StopCircle size={14} /> End Stream
+                    <StopCircle size={15} /> End Stream
                   </button>
                 ) : !isReceivingStream && (
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     {activeTab === 'screen_share' && (
                       <>
                         <input
@@ -2259,44 +2239,33 @@ function WatchTogether({ user, roomId, socket }) {
                         <button
                           type="button"
                           onClick={() => localFileInputRef.current?.click()}
-                          className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-black text-xs shadow-lg transition-all flex items-center gap-1.5"
+                          className="min-h-[44px] px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-xl font-bold text-xs shadow-lg transition-all flex items-center gap-1.5"
                         >
-                          🎬 Stream Local Video
+                          <Film size={15} /> Stream Local Video
                         </button>
                       </>
                     )}
                     <button
+                      type="button"
                       onClick={startScreenShareCinema}
-                      className={`px-4 py-2 text-white rounded-xl font-black text-xs shadow-lg transition-all flex items-center gap-1.5 ${
-                        activeTab === 'reels'
-                          ? 'bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90'
-                          : 'bg-rose-500 hover:bg-rose-600'
-                      }`}
+                      disabled={isStartingShare}
+                      className="min-h-[44px] px-4 py-2 bg-rose-500 hover:bg-rose-600 disabled:opacity-60 text-white rounded-xl font-bold text-xs shadow-lg transition-all flex items-center gap-1.5"
                     >
-                      <Video size={14} /> {activeTab === 'reels' ? 'Share Reels Screen 📱' : 'Start Screen Share 🍿'}
+                      {isStartingShare ? <Loader2 size={15} className="animate-spin" /> : <Video size={15} />}
+                      {isStartingShare ? 'Starting...' : activeTab === 'reels' ? 'Share Reels Screen' : 'Start Screen Share'}
                     </button>
                   </div>
                 )}
               </div>
             </div>
 
-            {activeTab === 'reels' && !isSharingScreen && !isReceivingStream && (
-              <div className="bg-gradient-to-r from-pink-500/10 to-purple-600/10 border border-pink-500/25 rounded-2xl p-3 text-left text-xs text-gray-200 space-y-1">
-                <p className="font-black text-pink-300">📱 How to Scroll Instagram Reels Together:</p>
-                <p>1. Tap <strong>Share Reels Screen 📱</strong> and allow Android screen capture.</p>
-                <p>2. Open <strong>Instagram</strong> on your phone and keep scrolling Reels normally.</p>
-                <p>3. Your partner sees your live Reels screen & audio right here in real time!</p>
-              </div>
-            )}
-
-            {/* Problem 2 Fix: Screen Share Clean Stream Tip Banner */}
             {isSharingScreen && (
-              <p className="text-[11px] text-amber-300 font-bold text-center mt-1 bg-amber-500/10 border border-amber-400/30 rounded-xl p-2 animate-in fade-in">
-                💡 <strong>Pro Tip:</strong> Fullscreen your YouTube/Movie player first, then share that tab for a clean 1080p stream! 🍿
+              <p className="text-xs text-amber-200 font-medium text-center bg-amber-500/10 border border-amber-400/30 rounded-xl p-2.5">
+                Tip: Fullscreen your player or switch to Instagram to share cleanly with your partner.
               </p>
             )}
 
-            {/* Screen Video Container */}
+            {/* Screen Video Container (Portrait 9:16 for Reels, 16:9 Cinema for Screen Share) */}
             <div
               ref={cinemaContainerRef}
               onMouseMove={isCinemaFullscreen ? resetFsControlsTimer : undefined}
@@ -2304,6 +2273,8 @@ function WatchTogether({ user, roomId, socket }) {
               className={
                 isCinemaFullscreen
                   ? 'fixed inset-0 z-[9999999] w-screen h-screen bg-black overflow-hidden'
+                  : activeTab === 'reels'
+                  ? 'relative mx-auto w-full max-w-[340px] aspect-[9/16] max-h-[68vh] rounded-3xl overflow-hidden shadow-2xl bg-black border border-gray-800 transition-all'
                   : 'relative rounded-3xl overflow-hidden shadow-2xl bg-black border border-gray-800 transition-all h-[45vh] min-h-[260px] md:h-[60vh]'
               }
               style={getFullscreenContainerStyle()}
@@ -2321,25 +2292,52 @@ function WatchTogether({ user, roomId, socket }) {
                 x5-playsinline="true"
                 controls={!isCinemaFullscreen && (isSharingScreen || isReceivingStream)}
                 muted={isSharingScreen}
-                className={hasAndroidRemoteScreen ? 'hidden' : `w-full h-full bg-black ${videoFitCover ? 'object-cover' : 'object-contain'}`}
+                className={hasAndroidRemoteScreen || (!isSharingScreen && !isReceivingStream) ? 'hidden' : `w-full h-full bg-black ${videoFitCover ? 'object-cover' : 'object-contain'}`}
                 style={{ backgroundColor: '#000000' }}
               />
+
+              {/* Idle Empty-State Guide inside Cinema / Reels Box */}
+              {!isSharingScreen && !isReceivingStream && (
+                <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center space-y-3 bg-slate-900/90">
+                  {activeTab === 'reels' ? (
+                    <>
+                      <Smartphone size={36} className="text-rose-400" />
+                      <h5 className="text-sm font-bold text-white">Scroll Instagram Reels Together</h5>
+                      <ol className="text-xs text-gray-200 space-y-1.5 text-left max-w-xs list-decimal list-inside">
+                        <li>Tap <strong>Share Reels Screen</strong> and allow capture.</li>
+                        <li>Open <strong>Instagram</strong> and scroll Reels normally.</li>
+                        <li>Your partner sees live video &amp; audio in portrait view.</li>
+                      </ol>
+                    </>
+                  ) : (
+                    <>
+                      <Monitor size={36} className="text-rose-400" />
+                      <h5 className="text-sm font-bold text-white">Watch Screen or Local Movies Live</h5>
+                      <p className="text-xs text-gray-200 max-w-sm leading-relaxed">
+                        Tap <strong>Start Screen Share</strong> to broadcast a tab or phone screen, <strong>Stream Local Video</strong> for a downloaded MP4, or wait for your partner to start streaming.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
 
               {/* Autoplay Blocked Tap-to-Play Overlay */}
               {autoplayBlocked && (
                 <button
+                  type="button"
                   onClick={() => {
                     const vid = screenVideoRef.current;
                     if (vid) {
                       vid.play().then(() => setAutoplayBlocked(false)).catch(() => {});
                     }
                   }}
+                  aria-label="Tap to resume movie playback"
                   className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/80 text-white p-4 space-y-3 cursor-pointer"
                 >
-                  <div className="w-16 h-16 bg-rose-500 rounded-full flex items-center justify-center shadow-lg animate-bounce">
+                  <div className="w-16 h-16 bg-rose-500 rounded-full flex items-center justify-center shadow-lg">
                     <Play size={32} className="ml-1 fill-white" />
                   </div>
-                  <p className="text-sm font-black">Tap to Resume Movie Playback 🍿</p>
+                  <p className="text-sm font-bold">Tap to Resume Playback</p>
                 </button>
               )}
 
@@ -2366,23 +2364,6 @@ function WatchTogether({ user, roomId, socket }) {
         {/* TAB 3: DIRECT MP4 / VIDEO PLAYER */}
         {activeTab === 'direct' && (
           <div className="space-y-3">
-            {directMovieUrl && (
-              <div className="flex items-center justify-end gap-1.5">
-                <button
-                  onClick={() => setIsTheaterMode(prev => !prev)}
-                  className={`px-2.5 py-1.5 rounded-xl font-bold text-xs transition-all border ${isTheaterMode ? 'bg-rose-500 text-white border-rose-500' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
-                  title="Toggle Theater Mode"
-                >
-                  🎭 Theater
-                </button>
-                <button
-                  onClick={handleFullscreenCinema}
-                  className="px-3 py-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-black text-xs transition-all flex items-center gap-1 shadow-sm"
-                >
-                  <Maximize2 size={13} /> Fullscreen
-                </button>
-              </div>
-            )}
             <div
               ref={directContainerRef}
               onMouseMove={isCinemaFullscreen ? resetFsControlsTimer : undefined}
@@ -2421,27 +2402,28 @@ function WatchTogether({ user, roomId, socket }) {
                   style={{ backgroundColor: '#000000' }}
                 />
               ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 p-6 text-center space-y-3">
-                  <Film size={48} className="text-rose-400 opacity-60" />
-                  <p className="text-xs font-bold text-gray-300">Paste any direct MP4 / video link above to play together!</p>
+                <div className="w-full h-full flex flex-col items-center justify-center text-gray-200 p-6 text-center space-y-3">
+                  <Film size={44} className="text-rose-400" />
+                  <p className="text-xs font-semibold text-gray-200">Paste any direct MP4 / video link below to play together.</p>
                 </div>
               )}
 
-              {/* Autoplay Blocked Tap-to-Play Overlay */}
               {autoplayBlocked && (
                 <button
+                  type="button"
                   onClick={() => {
                     const vid = videoRef.current;
                     if (vid) {
                       vid.play().then(() => setAutoplayBlocked(false)).catch(() => {});
                     }
                   }}
+                  aria-label="Tap to resume playback"
                   className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/80 text-white p-4 space-y-3 cursor-pointer"
                 >
-                  <div className="w-16 h-16 bg-rose-500 rounded-full flex items-center justify-center shadow-lg animate-bounce">
+                  <div className="w-16 h-16 bg-rose-500 rounded-full flex items-center justify-center shadow-lg">
                     <Play size={32} className="ml-1 fill-white" />
                   </div>
-                  <p className="text-sm font-black">Tap to Resume Movie Playback 🍿</p>
+                  <p className="text-sm font-bold">Tap to Resume Playback</p>
                 </button>
               )}
 
@@ -2449,7 +2431,6 @@ function WatchTogether({ user, roomId, socket }) {
               {renderTranslucentChatOverlay()}
               {renderReactionFab()}
 
-              {/* Floating Emojis Animation Container */}
               <div className="absolute inset-0 pointer-events-none overflow-hidden z-40">
                 {floatingReactions.map((item) => (
                   <div
@@ -2462,258 +2443,407 @@ function WatchTogether({ user, roomId, socket }) {
                 ))}
               </div>
             </div>
+
+            {directMovieUrl && (
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsTheaterMode(prev => !prev)}
+                  className={`min-h-[44px] px-3 py-2 rounded-xl font-semibold text-xs transition-all border ${isTheaterMode ? 'bg-rose-500 text-white border-rose-500' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}
+                >
+                  Theater
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFullscreenCinema}
+                  className="min-h-[44px] px-3.5 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 shadow-sm"
+                >
+                  <Maximize2 size={14} /> Fullscreen
+                </button>
+              </div>
+            )}
           </div>
         )}
 
-        {/* TAB 4: OTT GUIDE (TELEPARTY & NETFLIX) */}
-        {activeTab === 'ott_guide' && (
-          <div className={`${glassStyle} p-6 space-y-4 text-gray-800`}>
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-rose-500 text-white flex items-center justify-center shadow-lg font-black text-xl">
-                🎬
-              </div>
-              <div>
-                <h4 className="text-lg font-black italic tracking-tight">Netflix, Prime Video & Disney Hotstar Teleparty</h4>
-                <p className="text-xs text-gray-400 font-bold">Watch official OTT subscription content together in 4K HDR!</p>
-              </div>
+        {/* URL INPUT FOR YOUTUBE AND DIRECT MOVIE TABS (Placed below player so video is first!) */}
+        {(activeTab === 'youtube' || activeTab === 'direct') && (
+          <form onSubmit={handleLoadVideo} className={`${glassStyle} p-2.5 flex gap-2`}>
+            <div className="flex-1 flex items-center gap-2 bg-gray-50 rounded-2xl px-3 py-1.5 border border-gray-200">
+              <LinkIcon size={16} className="text-rose-500 shrink-0" />
+              <input
+                type="text"
+                placeholder="Paste YouTube or direct .mp4 video link..."
+                value={inputUrl}
+                onChange={(e) => setInputUrl(e.target.value)}
+                aria-label="Video link"
+                className="flex-1 min-h-[40px] bg-transparent border-none outline-none text-xs text-gray-800 font-semibold"
+              />
             </div>
-
-            <div className="bg-rose-50/70 p-4 rounded-2xl border border-rose-100 space-y-2 text-xs font-bold text-gray-700">
-              <p className="text-rose-600 font-black">💡 How to Watch Netflix Together:</p>
-              <ol className="list-decimal list-inside space-y-1 text-gray-600 font-medium">
-                <li>Install the <strong>Teleparty (Netflix Party)</strong> Chrome Extension on Laptop/PC.</li>
-                <li>Open Netflix or Prime Video and play your favorite show.</li>
-                <li>Click the Teleparty icon to generate a party link and send it to your partner!</li>
-              </ol>
-            </div>
-          </div>
+            {activeTab === 'youtube' && inputUrl.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  const raw = inputUrl.trim();
+                  if (!/(youtube\.com|youtu\.be)/i.test(raw) && raw.length !== 11) {
+                    return toast.error('Paste a valid YouTube link to queue');
+                  }
+                  const ytId = getYouTubeVideoId(raw);
+                  setYtQueue((q) => [...q, { id: ytId, label: `Queued #${q.length + 1}` }]);
+                  setInputUrl('');
+                  toast.success('Added to Movie Night Queue!');
+                }}
+                className="min-h-[44px] bg-rose-50 hover:bg-rose-100 text-rose-700 px-3.5 py-2 rounded-2xl font-bold text-xs transition-all shrink-0"
+              >
+                + Queue
+              </button>
+            )}
+            <button
+              type="submit"
+              className="min-h-[44px] bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-2xl font-bold text-xs shadow-md transition-all flex items-center gap-1.5 shrink-0"
+            >
+              <Search size={14} /> Load
+            </button>
+          </form>
         )}
       </div>
 
-      {/* FOOTER CAMERA & MIC CONTROL BAR */}
-      <div className="bg-white/80 backdrop-blur-xl p-4 rounded-[2.5rem] border border-rose-100 shadow-xl flex flex-wrap items-center justify-between gap-3">
+      {/* 3. SINGLE UNIFIED VOICE, CAMERA & PIP CONTROL BAR */}
+      <div className="bg-white/85 backdrop-blur-xl p-3.5 rounded-3xl border border-rose-100 shadow-lg flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={toggleMicMuteWatch}
-            className={`px-4 py-2.5 rounded-2xl font-black text-xs transition-all flex items-center gap-1.5 active:scale-95 ${
-              isVoiceMicMuted ? 'bg-red-50 text-red-600 border border-red-200' : 'bg-emerald-50 text-emerald-600 border border-emerald-200'
-            }`}
-          >
-            {isVoiceMicMuted ? <MicOff size={16} /> : <Mic size={16} />}
-            <span>{isVoiceMicMuted ? 'Mic Muted' : 'Mic On'}</span>
-          </button>
+          {isVoiceConnected && (
+            <>
+              <button
+                type="button"
+                onClick={toggleMicMuteWatch}
+                className={`min-h-[44px] px-4 py-2 rounded-2xl font-bold text-xs transition-all flex items-center gap-1.5 active:scale-95 ${
+                  isVoiceMicMuted ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                }`}
+              >
+                {isVoiceMicMuted ? <MicOff size={16} /> : <Mic size={16} />}
+                <span>{isVoiceMicMuted ? 'Mic Muted' : 'Mic On'}</span>
+              </button>
 
-          <button
-            onClick={toggleCameraWatch}
-            className={`px-4 py-2.5 rounded-2xl font-black text-xs transition-all flex items-center gap-1.5 active:scale-95 ${
-              isCameraOn ? 'bg-purple-600 text-white shadow-md' : 'bg-purple-50 text-purple-600 border border-purple-200'
-            }`}
-          >
-            {isCameraOn ? <Video size={16} /> : <VideoOff size={16} />}
-            <span>{isCameraOn ? 'Camera On' : 'Camera Off'}</span>
-          </button>
+              <button
+                type="button"
+                onClick={toggleCameraWatch}
+                className={`min-h-[44px] px-4 py-2 rounded-2xl font-bold text-xs transition-all flex items-center gap-1.5 active:scale-95 ${
+                  isCameraOn ? 'bg-rose-500 text-white shadow-md' : 'bg-rose-50 text-rose-700 border border-rose-200'
+                }`}
+              >
+                {isCameraOn ? <Video size={16} /> : <VideoOff size={16} />}
+                <span>{isCameraOn ? 'Camera On' : 'Camera Off'}</span>
+              </button>
 
-          <button
-            onClick={() => setIsAudioDucking(!isAudioDucking)}
-            className={`px-4 py-2.5 rounded-2xl font-black text-xs transition-all flex items-center gap-1.5 active:scale-95 ${
-              isAudioDucking ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'bg-gray-100 text-gray-500 border border-gray-200'
-            }`}
-            title="Auto-lower movie volume when partner speaks"
-          >
-            <Volume2 size={16} />
-            <span>{isAudioDucking ? 'Ducking On' : 'Ducking Off'}</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setIsAudioDucking(!isAudioDucking)}
+                aria-label="Auto-lower movie volume when partner speaks"
+                className={`min-h-[44px] px-4 py-2 rounded-2xl font-bold text-xs transition-all flex items-center gap-1.5 active:scale-95 ${
+                  isAudioDucking ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-gray-100 text-gray-700 border border-gray-200'
+                }`}
+              >
+                <Volume2 size={16} />
+                <span>{isAudioDucking ? 'Ducking On' : 'Ducking Off'}</span>
+              </button>
 
-          {isVoiceConnected && voiceMode === 'push_to_talk' && (
-            <button
-              onMouseDown={() => {
-                setIsPttPressed(true);
-                if (localAudioTrackRef.current && !isVoiceMicMutedRef.current) {
-                  localAudioTrackRef.current.setEnabled(true);
-                }
-              }}
-              onMouseUp={() => {
-                setIsPttPressed(false);
-                localAudioTrackRef.current?.setEnabled(false);
-              }}
-              onMouseLeave={() => {
-                if (isPttPressedRef.current) {
-                  setIsPttPressed(false);
-                  localAudioTrackRef.current?.setEnabled(false);
-                }
-              }}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                setIsPttPressed(true);
-                if (localAudioTrackRef.current && !isVoiceMicMutedRef.current) {
-                  localAudioTrackRef.current.setEnabled(true);
-                }
-              }}
-              onTouchEnd={(e) => {
-                e.preventDefault();
-                setIsPttPressed(false);
-                localAudioTrackRef.current?.setEnabled(false);
-              }}
-              onTouchCancel={() => {
-                setIsPttPressed(false);
-                localAudioTrackRef.current?.setEnabled(false);
-              }}
-              className={`px-4 py-2.5 rounded-2xl font-black text-xs transition-all flex items-center gap-1.5 select-none touch-none ${
-                isPttPressed
-                  ? 'bg-emerald-500 text-white shadow-lg scale-95'
-                  : 'bg-amber-500 text-white shadow-md animate-pulse'
-              }`}
-            >
-              <Mic size={16} />
-              <span>{isPttPressed ? 'Speaking... 🎙️' : 'Hold to Speak'}</span>
-            </button>
+              {voiceMode === 'push_to_talk' && (
+                <button
+                  type="button"
+                  onMouseDown={() => {
+                    setIsPttPressed(true);
+                    if (localAudioTrackRef.current && !isVoiceMicMutedRef.current) {
+                      localAudioTrackRef.current.setMuted?.(false);
+                    }
+                  }}
+                  onMouseUp={() => {
+                    setIsPttPressed(false);
+                    localAudioTrackRef.current?.setMuted?.(true);
+                  }}
+                  onMouseLeave={() => {
+                    if (isPttPressedRef.current) {
+                      setIsPttPressed(false);
+                      localAudioTrackRef.current?.setMuted?.(true);
+                    }
+                  }}
+                  onTouchStart={(e) => {
+                    e.preventDefault();
+                    setIsPttPressed(true);
+                    if (localAudioTrackRef.current && !isVoiceMicMutedRef.current) {
+                      localAudioTrackRef.current.setMuted?.(false);
+                    }
+                  }}
+                  onTouchEnd={(e) => {
+                    e.preventDefault();
+                    setIsPttPressed(false);
+                    localAudioTrackRef.current?.setMuted?.(true);
+                  }}
+                  onTouchCancel={() => {
+                    setIsPttPressed(false);
+                    localAudioTrackRef.current?.setMuted?.(true);
+                  }}
+                  className={`min-h-[44px] px-4 py-2 rounded-2xl font-bold text-xs transition-all flex items-center gap-1.5 select-none touch-none ${
+                    isPttPressed
+                      ? 'bg-emerald-600 text-white shadow-lg scale-95'
+                      : 'bg-amber-500 text-white shadow-md'
+                  }`}
+                >
+                  <Mic size={16} />
+                  <span>{isPttPressed ? 'Speaking...' : 'Hold to Speak'}</span>
+                </button>
+              )}
+            </>
           )}
+
+          <button
+            type="button"
+            onClick={() => setShowEchoSettings(true)}
+            className="min-h-[44px] px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-2xl font-semibold text-xs transition-all flex items-center gap-1.5"
+          >
+            <ShieldCheck size={15} className="text-emerald-600" />
+            <span>Echo Shield: {voiceMode === 'auto_gate' ? 'Auto' : voiceMode === 'push_to_talk' ? 'PTT' : 'Open'}</span>
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={handleTogglePiP}
-            className={`px-4 py-2.5 rounded-2xl font-black text-xs transition-all flex items-center gap-1.5 active:scale-95 ${
-              isPiPActive ? 'bg-rose-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-            }`}
-            title="Pop-out Floating Mini Video Window"
-          >
-            <Maximize2 size={14} /> {isPiPActive ? 'Exit Mini Window' : 'Pop-out Mini Window'}
-          </button>
+          {(isSharingScreen || isReceivingStream) && (
+            <button
+              type="button"
+              onClick={handleTogglePiP}
+              aria-label="Pop-out mini video window"
+              className={`min-h-[44px] px-3.5 py-2 rounded-2xl font-bold text-xs transition-all flex items-center gap-1.5 active:scale-95 ${
+                isPiPActive ? 'bg-rose-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              <Maximize2 size={14} /> {isPiPActive ? 'Exit Mini' : 'Mini Window'}
+            </button>
+          )}
 
           <button
+            type="button"
             onClick={toggleVoiceChatWatch}
-            className={`px-5 py-2.5 rounded-2xl font-black text-xs transition-all shadow-lg flex items-center gap-2 active:scale-95 ${
-              isVoiceConnected ? 'bg-red-600 text-white' : 'bg-gradient-to-r from-rose-500 to-pink-500 text-white'
+            disabled={isConnectingVoice}
+            className={`min-h-[44px] px-5 py-2 rounded-2xl font-bold text-xs transition-all shadow-md flex items-center gap-2 active:scale-95 disabled:opacity-60 ${
+              isVoiceConnected ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-rose-500 hover:bg-rose-600 text-white'
             }`}
           >
-            <PhoneOff size={16} /> {isVoiceConnected ? 'Disconnect' : 'Connect'}
+            {isConnectingVoice ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : isVoiceConnected ? (
+              <PhoneOff size={16} />
+            ) : (
+              <Phone size={16} />
+            )}
+            <span>{isConnectingVoice ? 'Connecting...' : isVoiceConnected ? 'Disconnect Voice' : 'Connect Voice & Video'}</span>
           </button>
         </div>
       </div>
 
-      {/* EXPANDABLE ANTI-ECHO & VOICE GATE SETTINGS DRAWER */}
-      {isVoiceConnected && showEchoSettings && (
-        <div className="bg-slate-950 border border-slate-800 p-4 rounded-3xl text-white space-y-3 animate-in fade-in zoom-in-95 shadow-2xl">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-            <h5 className="text-xs font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-              <ShieldCheck size={14} /> Anti-Echo Shield & Mic Mode
-            </h5>
-            <button
-              onClick={() => setShowEchoSettings(false)}
-              className="text-[10px] bg-white/10 hover:bg-white/20 px-2 py-0.5 rounded-full font-bold"
-            >
-              Done ✖
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <button
-              onClick={() => setVoiceMode('auto_gate')}
-              className={`p-2.5 rounded-2xl text-left border transition-all ${
-                voiceMode === 'auto_gate' ? 'bg-emerald-500/20 border-emerald-400 text-white' : 'bg-white/5 border-white/10 text-gray-300'
-              }`}
-            >
-              <div className="font-black text-xs text-emerald-300">Smart Voice Gate 🛡️</div>
-              <div className="text-[10px] text-gray-400">Auto-mutes background noise</div>
-            </button>
-
-            <button
-              onClick={() => setVoiceMode('push_to_talk')}
-              className={`p-2.5 rounded-2xl text-left border transition-all ${
-                voiceMode === 'push_to_talk' ? 'bg-amber-500/20 border-amber-400 text-white' : 'bg-white/5 border-white/10 text-gray-300'
-              }`}
-            >
-              <div className="font-black text-xs text-amber-300">Push-to-Talk (PTT) 🎙️</div>
-              <div className="text-[10px] text-gray-400">Hold button to speak</div>
-            </button>
-
-            <button
-              onClick={() => setVoiceMode('always_on')}
-              className={`p-2.5 rounded-2xl text-left border transition-all ${
-                voiceMode === 'always_on' ? 'bg-rose-500/20 border-rose-400 text-white' : 'bg-white/5 border-white/10 text-gray-300'
-              }`}
-            >
-              <div className="font-black text-xs text-rose-300">Always On Mic 🔊</div>
-              <div className="text-[10px] text-gray-400">Continuous open mic</div>
-            </button>
-          </div>
-
-          {/* Visual Level Bar */}
-          <div className="space-y-1 pt-1">
-            <div className="flex items-center justify-between text-[10px] text-gray-300 font-bold">
-              <span>Mic Audio Level:</span>
-              <span className={micLevel > gateThreshold ? "text-emerald-400 font-black" : "text-gray-400"}>
-                {micLevel > gateThreshold ? "VOICE TRANSMITTING 🎙️" : "Gate Closed (Silent)"}
-              </span>
+      {/* ECHO SHIELD SETTINGS BOTTOM SHEET (Accessible anytime, mobile-friendly) */}
+      {showEchoSettings && (
+        <div
+          className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setShowEchoSettings(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-slate-950 border border-slate-800 w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 text-white space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h5 className="text-sm font-bold text-emerald-400 flex items-center gap-2">
+                <ShieldCheck size={16} /> Anti-Echo Shield &amp; Mic Mode
+              </h5>
+              <button
+                type="button"
+                onClick={() => setShowEchoSettings(false)}
+                aria-label="Close echo shield settings"
+                className="min-h-[44px] px-3.5 bg-white/10 hover:bg-white/20 rounded-full text-xs font-bold"
+              >
+                Done
+              </button>
             </div>
-            <div className="relative w-full h-2.5 bg-gray-800 rounded-full overflow-hidden border border-white/10">
-              <div
-                style={{ width: `${micLevel}%` }}
-                className={`h-full transition-all duration-75 ${micLevel > gateThreshold ? 'bg-emerald-400' : 'bg-rose-500/80'}`}
-              />
-              <div
-                style={{ left: `${gateThreshold}%` }}
-                className="absolute top-0 bottom-0 w-1 bg-yellow-300 z-10"
-              />
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setVoiceMode('auto_gate')}
+                className={`min-h-[44px] p-3 rounded-2xl text-left border transition-all ${
+                  voiceMode === 'auto_gate' ? 'bg-emerald-500/20 border-emerald-400 text-white' : 'bg-white/5 border-white/10 text-gray-200'
+                }`}
+              >
+                <div className="font-bold text-xs text-emerald-300">Smart Voice Gate</div>
+                <div className="text-xs text-gray-300 mt-0.5">Auto-mutes background noise</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setVoiceMode('push_to_talk')}
+                className={`min-h-[44px] p-3 rounded-2xl text-left border transition-all ${
+                  voiceMode === 'push_to_talk' ? 'bg-amber-500/20 border-amber-400 text-white' : 'bg-white/5 border-white/10 text-gray-200'
+                }`}
+              >
+                <div className="font-bold text-xs text-amber-300">Push-to-Talk</div>
+                <div className="text-xs text-gray-300 mt-0.5">Hold Space or button</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setVoiceMode('always_on')}
+                className={`min-h-[44px] p-3 rounded-2xl text-left border transition-all ${
+                  voiceMode === 'always_on' ? 'bg-rose-500/20 border-rose-400 text-white' : 'bg-white/5 border-white/10 text-gray-200'
+                }`}
+              >
+                <div className="font-bold text-xs text-rose-300">Always On Mic</div>
+                <div className="text-xs text-gray-300 mt-0.5">Continuous open mic</div>
+              </button>
             </div>
-            {voiceMode === 'auto_gate' && (
-              <div className="flex items-center gap-3 pt-2">
-                <span className="text-[10px] text-gray-400 font-bold shrink-0">Gate Sensitivity ({gateThreshold}%):</span>
-                <input
-                  type="range"
-                  min="2"
-                  max="60"
-                  value={gateThreshold}
-                  onChange={(e) => setGateThreshold(Number(e.target.value))}
-                  className="w-full accent-emerald-400 cursor-pointer h-1.5"
-                />
+
+            <div className="flex items-center justify-between bg-white/5 border border-white/10 rounded-2xl p-3">
+              <div>
+                <div className="text-xs font-bold text-white">Audio Ducking</div>
+                <div className="text-xs text-gray-300">Lower movie volume when partner speaks</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAudioDucking(!isAudioDucking)}
+                className={`min-h-[44px] px-4 rounded-xl text-xs font-bold ${
+                  isAudioDucking ? 'bg-emerald-500 text-white' : 'bg-gray-700 text-gray-200'
+                }`}
+              >
+                {isAudioDucking ? 'On' : 'Off'}
+              </button>
+            </div>
+
+            {isVoiceConnected && (
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-xs text-gray-200 font-semibold">
+                  <span>Mic Audio Level:</span>
+                  <span className={micLevel > gateThreshold ? "text-emerald-400 font-bold" : "text-gray-300"}>
+                    {micLevel > gateThreshold ? "Voice Transmitting" : "Gate Closed (Silent)"}
+                  </span>
+                </div>
+                <div className="relative w-full h-2.5 bg-gray-800 rounded-full overflow-hidden border border-white/10">
+                  <div
+                    style={{ width: `${micLevel}%` }}
+                    className={`h-full transition-all duration-75 ${micLevel > gateThreshold ? 'bg-emerald-400' : 'bg-rose-500/80'}`}
+                  />
+                  <div
+                    style={{ left: `${gateThreshold}%` }}
+                    className="absolute top-0 bottom-0 w-1 bg-yellow-300 z-10"
+                  />
+                </div>
+                {voiceMode === 'auto_gate' && (
+                  <div className="flex items-center gap-3 pt-2">
+                    <span className="text-xs text-gray-200 font-semibold shrink-0">Sensitivity ({gateThreshold}%):</span>
+                    <input
+                      type="range"
+                      min="2"
+                      max="60"
+                      value={gateThreshold}
+                      onChange={(e) => setGateThreshold(Number(e.target.value))}
+                      aria-label="Voice gate sensitivity"
+                      className="w-full accent-emerald-400 cursor-pointer h-2"
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>
         </div>
       )}
 
+      {/* OTT GUIDE MODAL */}
+      {showOttGuideModal && (
+        <div
+          className="fixed inset-0 z-[150] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowOttGuideModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-rose-100 rounded-3xl p-6 max-w-md w-full text-gray-800 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-rose-500 text-white flex items-center justify-center shadow-md">
+                  <Tv size={20} />
+                </div>
+                <div>
+                  <h4 className="text-base font-bold text-gray-900">Watch OTT Services Together</h4>
+                  <p className="text-xs text-gray-600">Sync Netflix, Prime Video &amp; Hotstar on desktop</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowOttGuideModal(false)}
+                aria-label="Close OTT guide"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-gray-500 hover:bg-gray-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="bg-rose-50 p-4 rounded-2xl border border-rose-100 space-y-2 text-xs text-gray-700">
+              <p className="text-rose-700 font-bold">How to sync official OTT apps on Laptop/PC:</p>
+              <ol className="list-decimal list-inside space-y-1.5 text-gray-700">
+                <li>Install the <strong>Teleparty</strong> Chrome Extension on desktop.</li>
+                <li>Open your streaming site and start your show.</li>
+                <li>Click the Teleparty icon to generate a party link and send it to your partner.</li>
+              </ol>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowOttGuideModal(false)}
+              className="w-full min-h-[44px] py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-2xl font-bold text-xs"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* MOBILE CINEMA GUIDE MODAL */}
       {showMobileCinemaModal && (
-        <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[150] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-white/10 rounded-3xl p-6 max-w-md w-full text-white text-center space-y-4 shadow-2xl">
-            <div className="w-16 h-16 bg-rose-500/20 text-rose-400 rounded-full flex items-center justify-center mx-auto">
-              <Smartphone size={32} />
+            <div className="w-14 h-14 bg-rose-500/20 text-rose-400 rounded-full flex items-center justify-center mx-auto">
+              <Smartphone size={28} />
             </div>
-            <h3 className="text-xl font-black">Mobile Cinema Guide 🍿</h3>
-            <p className="text-xs text-gray-300 font-medium leading-relaxed">
-              Android phones restrict screen tab capture. Here is how you can watch movies together on mobile:
+            <h3 className="text-lg font-bold">Mobile Cinema Guide</h3>
+            <p className="text-xs text-gray-200 leading-relaxed">
+              This browser restricts screen tab capture. Here is how you can watch together on mobile:
             </p>
 
-            <div className="space-y-2 pt-2">
+            <div className="space-y-2 pt-1">
               <button
+                type="button"
                 onClick={() => {
                   setShowMobileCinemaModal(false);
                   setActiveTab('youtube');
                 }}
-                className="w-full py-3.5 px-4 bg-gradient-to-r from-rose-500 to-pink-600 rounded-2xl font-black text-xs text-white shadow-lg flex items-center justify-center gap-2 hover:scale-[1.02] transition-all"
+                className="w-full min-h-[44px] py-3 px-4 bg-rose-500 hover:bg-rose-600 rounded-2xl font-bold text-xs text-white shadow-lg flex items-center justify-center gap-2 transition-all"
               >
-                <PlaySquare size={18} /> Play YouTube Together 🍿
+                <PlaySquare size={16} /> Play YouTube Together
               </button>
 
               <button
+                type="button"
                 onClick={() => {
                   setShowMobileCinemaModal(false);
                   setActiveTab('direct');
                 }}
-                className="w-full py-3.5 px-4 bg-white/10 hover:bg-white/20 rounded-2xl font-black text-xs text-white border border-white/20 flex items-center justify-center gap-2 transition-all"
+                className="w-full min-h-[44px] py-3 px-4 bg-white/10 hover:bg-white/20 rounded-2xl font-bold text-xs text-white border border-white/20 flex items-center justify-center gap-2 transition-all"
               >
-                <Film size={18} /> Direct Movie URL / MP4 🎥
+                <Film size={16} /> Direct Movie URL / MP4
               </button>
-              <p className="text-[11px] text-gray-400 italic leading-relaxed pt-1">
-                💡 <strong>Desktop Stream Tip:</strong> If your partner shares a screen or streams a local movie from a Laptop/Desktop, your phone will automatically receive & play the live movie stream right here!
+              <p className="text-xs text-gray-300 leading-relaxed pt-1">
+                Tip: If your partner shares a screen from a laptop or Android APK, your phone automatically plays the live stream here.
               </p>
             </div>
 
             <button
+              type="button"
               onClick={() => setShowMobileCinemaModal(false)}
-              className="w-full py-2.5 bg-gray-800 hover:bg-gray-700 rounded-xl font-bold text-xs text-gray-300 mt-2"
+              className="w-full min-h-[44px] py-2.5 bg-gray-800 hover:bg-gray-700 rounded-xl font-bold text-xs text-gray-200 mt-2"
             >
               Close
             </button>
