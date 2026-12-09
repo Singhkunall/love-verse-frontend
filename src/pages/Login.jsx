@@ -6,7 +6,7 @@ import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { Heart, Smartphone, Eye, EyeOff, Loader2, Mail, Lock, User } from 'lucide-react';
 import brandConfig from '../utils/brandConfig';
-import { API_URL, fetchWithColdStartRetry, warmUpServer } from '../utils/config';
+import { API_URL, fetchWithColdStartRetry, warmUpServer, getStoredToken, saveAuthSession } from '../utils/config';
 
 const GoogleIcon = () => (
   <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -189,7 +189,7 @@ const Login = () => {
 
   // Auto redirect if session token exists & quietly wake Render backend
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = getStoredToken();
     if (token) {
       navigate('/dashboard');
       return;
@@ -235,8 +235,7 @@ const Login = () => {
 
       const data = await response.json();
       if (response.ok && data.token) {
-        localStorage.setItem('token', data.token);
-        localStorage.setItem('user', JSON.stringify(data));
+        saveAuthSession(data.token, data, keepSignedIn);
         toast.success(`Welcome back, ${data.name}`);
         navigate('/dashboard');
       } else {
@@ -343,8 +342,7 @@ const Login = () => {
 
       const data = await response.json();
       if (response.ok && data.token) {
-        localStorage.setItem('token', data.token);
-        localStorage.setItem('user', JSON.stringify(data));
+        saveAuthSession(data.token, data, authMode === 'signin' ? keepSignedIn : true);
         toast.success(`Welcome, ${data.name}`);
         navigate('/dashboard');
       } else {

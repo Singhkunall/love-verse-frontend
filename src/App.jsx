@@ -4,6 +4,7 @@ import toast, { Toaster } from 'react-hot-toast';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
+import { getStoredToken } from './utils/config';
 import Login from './pages/Login';
 
 const Register = lazy(() => import('./pages/Register'));
@@ -47,7 +48,7 @@ class AppErrorBoundary extends React.Component {
 
 // Protected Route — bina login ke dashboard nahi milega
 const ProtectedRoute = ({ children }) => {
-  const token = localStorage.getItem('token');
+  const token = getStoredToken();
   return token ? children : <Navigate to="/" replace />;
 };
 

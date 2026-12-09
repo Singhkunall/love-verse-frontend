@@ -15,7 +15,7 @@ import SettingsModal from '../components/SettingsModal';
 import WidgetSnapModal from '../components/WidgetSnapModal';
 import PremiumModal from '../components/PremiumModal';
 import { mobileService } from '../utils/mobileService';
-import API_URL from '../utils/config';
+import API_URL, { getStoredUserRaw, updateStoredUser, clearAuthSession } from '../utils/config';
 import { compressImage } from '../utils/imageCompressor';
 
 // Code-split heavy secondary tabs & games to reduce initial bundle size
@@ -78,7 +78,7 @@ function Dashboard() {
   const glassStyle = "bg-white/70 backdrop-blur-2xl border border-white/50 shadow-xl";
   const [user, setUser] = useState(() => {
     try {
-      const saved = localStorage.getItem('user');
+      const saved = getStoredUserRaw();
       const parsed = saved ? JSON.parse(saved) : {};
       return parsed && typeof parsed === 'object' ? parsed : {};
     } catch (e) {
@@ -204,7 +204,7 @@ function Dashboard() {
         premiumPlan: data?.premiumPlan || 'yearly',
         premiumExpiresAt: data?.premiumExpiresAt || null,
       };
-      localStorage.setItem('user', JSON.stringify(updated));
+      updateStoredUser(updated);
       return updated;
     });
   };
@@ -265,7 +265,7 @@ function Dashboard() {
       const currentId = user._id || user.id;
       const res = await axios.get(`${API_URL}/api/auth/profile/${currentId}`);
       setUser(res.data);
-      localStorage.setItem('user', JSON.stringify(res.data));
+      updateStoredUser(res.data);
       if (res.data.anniversaryDate) calculateDays(res.data.anniversaryDate);
     } catch (err) { console.error(err); }
   };
@@ -282,7 +282,7 @@ function Dashboard() {
       setUser((prev) => {
         if (!prev) return prev;
         const updated = { ...prev, mood: newMood };
-        localStorage.setItem('user', JSON.stringify(updated));
+        updateStoredUser(updated);
         return updated;
       });
       await axios.post(`${API_URL}/api/auth/update-mood`, { userId: user._id || user.id, mood: newMood });
@@ -294,7 +294,7 @@ function Dashboard() {
   };
 
   const handleLogout = () => {
-    localStorage.clear();
+    clearAuthSession();
     toast.success("Logged out!");
     setTimeout(() => { window.location.href = '/'; }, 1000);
   };
@@ -696,7 +696,7 @@ function Dashboard() {
         // Apna UI turant update karo
         const updatedUser = { ...user, avatar: res.data.avatar };
         setUser(updatedUser);
-        localStorage.setItem('user', JSON.stringify(updatedUser));
+        updateStoredUser(updatedUser);
 
         // Partner ko notify karo
         // partnerId se emit karo roomId ki jagah
