@@ -125,7 +125,9 @@ function MemoryPairs({ user, roomId, socket, onBack }) {
       {/* Header Section */}
       <div className="flex justify-between items-center mb-8">
         <button 
+          type="button"
           onClick={onBack} 
+          aria-label="Back to games"
           className="p-2 hover:bg-rose-50 rounded-full transition-colors text-rose-400"
         >
           <ArrowLeft size={24} />
@@ -142,7 +144,9 @@ function MemoryPairs({ user, roomId, socket, onBack }) {
         </div>
 
         <button 
+          type="button"
           onClick={initGame} 
+          aria-label="Restart game"
           className="p-2.5 bg-rose-50 text-rose-500 rounded-2xl hover:rotate-180 transition-all duration-700 shadow-sm"
         >
           <RefreshCw size={20}/>

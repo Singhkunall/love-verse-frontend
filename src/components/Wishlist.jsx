@@ -4,7 +4,7 @@ import axios from 'axios';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://love-verse-backend.onrender.com';
+import API_URL from '../utils/config';
 
 const PLATFORMS = [
   { 
@@ -91,13 +91,22 @@ function Wishlist({ user, roomId, socket }) {
   useEffect(() => { 
     fetchWishlist(); 
     if (socket) {
-      socket.on('order_placed', (data) => {
+      socket.emit('join_chat', roomId);
+      const handleOrderPlaced = (data) => {
         toast.success(`${data.placedBy} placed an order! 🎉`);
         fetchWishlist();
-      });
-      return () => socket.off('order_placed');
+      };
+      const handleWishlistUpdated = () => {
+        fetchWishlist();
+      };
+      socket.on('order_placed', handleOrderPlaced);
+      socket.on('wishlist_updated', handleWishlistUpdated);
+      return () => {
+        socket.off('order_placed', handleOrderPlaced);
+        socket.off('wishlist_updated', handleWishlistUpdated);
+      };
     }
-  }, [fetchWishlist]);
+  }, [fetchWishlist, socket, roomId]);
 
   const addToCart = (item) => {
     if (cart.find(c => c.name === item.name)) {
@@ -175,16 +184,21 @@ function Wishlist({ user, roomId, socket }) {
     if (!roomId || String(roomId).endsWith('_')) {
       return toast.error('Connect your partner first to add a wish! 💕');
     }
-    if (!newWishItem.title) return toast.error("Please enter a wish title!");
+    const trimmedTitle = newWishItem.title.trim();
+    if (!trimmedTitle) return toast.error("Please enter a wish title!");
     try {
       const res = await axios.post(`${API_URL}/api/wishlist/add`, {
         roomId,
         addedBy: userId,
-        ...newWishItem,
+        title: trimmedTitle,
+        price: Number(newWishItem.price) || 0,
+        imageUrl: newWishItem.imageUrl?.trim() || '',
+        link: newWishItem.link?.trim() || '',
         category: 'Wish',
         priority: 'Normal'
       });
       setItems(prev => [res.data, ...prev]);
+      socket?.emit('wishlist_updated', { roomId });
       setShowAddItem(false);
       setNewWishItem({ title: '', price: '', imageUrl: '', link: '' });
       toast.success("Wish added! ✨");
@@ -197,6 +211,7 @@ function Wishlist({ user, roomId, socket }) {
     try {
       await axios.delete(`${API_URL}/api/wishlist/delete/${id}`);
       setItems(prev => prev.filter(item => item._id !== id));
+      socket?.emit('wishlist_updated', { roomId });
       toast.success("Removed!");
     } catch (err) {
       toast.error("Delete failed");

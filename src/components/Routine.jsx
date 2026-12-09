@@ -25,11 +25,12 @@ function Routine({ user, onClose, socket: externalSocket }) {
     fetchTasks();
     socket.emit("join_chat", roomId); // Routine bhi isi room mein sync hogi
 
-    socket.on("task_updated", () => {
+    const handleTaskUpdated = () => {
       fetchTasks();
-    });
+    };
+    socket.on("task_updated", handleTaskUpdated);
 
-    return () => socket.off("task_updated");
+    return () => socket.off("task_updated", handleTaskUpdated);
   }, [roomId]);
 
   const fetchTasks = async () => {
@@ -77,13 +78,19 @@ function Routine({ user, onClose, socket: externalSocket }) {
 
   // 3. Toggle Task (Complete/Incomplete)
   const toggleTask = async (taskId, currentStatus) => {
+    const nextStatus = !currentStatus;
+    setTasks(prev => prev.map(t => (t._id === taskId ? { ...t, completed: nextStatus } : t)));
     try {
       await axios.put(`${API_URL}/api/routine/toggle/${taskId}`, {
-        completed: !currentStatus
+        completed: nextStatus
       });
       socket.emit("update_task", { roomId });
       fetchTasks();
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      console.error(err);
+      setTasks(prev => prev.map(t => (t._id === taskId ? { ...t, completed: currentStatus } : t)));
+      toast.error('Could not update task');
+    }
   };
 
   // 4. Delete Task
@@ -137,7 +144,12 @@ function Routine({ user, onClose, socket: externalSocket }) {
               task.completed ? "bg-rose-50/50 border-transparent" : "bg-white border-rose-50 hover:border-rose-200"
             }`}>
               <div className="flex items-center gap-3">
-                <button onClick={() => toggleTask(task._id, task.completed)} className="transition-transform active:scale-90">
+                <button
+                  type="button"
+                  onClick={() => toggleTask(task._id, task.completed)}
+                  aria-label={task.completed ? `Mark "${task.text}" incomplete` : `Mark "${task.text}" complete`}
+                  className="transition-transform active:scale-90"
+                >
                   {task.completed ? 
                     <CheckCircle2 className="text-green-500 fill-green-50" size={22} /> : 
                     <Circle className="text-rose-200" size={22} />
@@ -150,7 +162,7 @@ function Routine({ user, onClose, socket: externalSocket }) {
                   <p className="text-[8px] text-gray-400 font-bold uppercase tracking-tighter mt-0.5">By {task.addedBy}</p>
                 </div>
               </div>
-              <button onClick={() => deleteTask(task._id)} className="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-red-400 transition-all p-1">
+              <button type="button" onClick={() => deleteTask(task._id)} aria-label={`Delete "${task.text}"`} className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-gray-300 hover:text-red-400 transition-all p-1">
                 <Trash2 size={16} />
               </button>
             </div>
