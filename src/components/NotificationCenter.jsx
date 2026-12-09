@@ -39,7 +39,7 @@ function NotificationCenter({ isOpen, onClose, notifications, onClearAll }) {
                 <Trash2 size={16} />
               </button>
             )}
-            <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg bg-gray-100">
+            <button onClick={onClose} aria-label="Close activity center" className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg bg-gray-100">
               <X size={16} />
             </button>
           </div>

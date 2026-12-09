@@ -19,6 +19,15 @@ function Calendar({ user, roomId, socket }) {
 
   const userId = user._id || user.id;
 
+  useEffect(() => {
+    if (!showModal) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setShowModal(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showModal]);
+
   const fetchEvents = useCallback(async () => {
     try {
       setLoading(true);
@@ -188,7 +197,7 @@ function Calendar({ user, roomId, socket }) {
                 <h3 className="text-2xl font-black text-gray-800 tracking-tighter italic flex items-center gap-2">
                     <Sparkles className="text-rose-500" /> New Memory
                 </h3>
-                <button onClick={() => setShowModal(false)} className="bg-gray-100 p-2 rounded-full text-gray-400 hover:text-rose-500 transition-colors"><X size={20}/></button>
+                <button onClick={() => setShowModal(false)} aria-label="Close modal" className="bg-gray-100 p-2 rounded-full text-gray-400 hover:text-rose-500 transition-colors"><X size={20}/></button>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-5">

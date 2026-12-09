@@ -162,8 +162,20 @@ function Wishlist({ user, roomId, socket }) {
     }
   };
 
+  useEffect(() => {
+    if (!showAddItem) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setShowAddItem(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showAddItem]);
+
   const addWishItem = async () => {
-    if (!newWishItem.title) return toast.error("Title daalo!");
+    if (!roomId || String(roomId).endsWith('_')) {
+      return toast.error('Connect your partner first to add a wish! 💕');
+    }
+    if (!newWishItem.title) return toast.error("Please enter a wish title!");
     try {
       const res = await axios.post(`${API_URL}/api/wishlist/add`, {
         roomId,
@@ -245,7 +257,7 @@ function Wishlist({ user, roomId, socket }) {
                 >
                   <div className="flex justify-between items-center mb-6">
                     <h3 className="text-xl font-black text-gray-800">Add a Wish ✨</h3>
-                    <button onClick={() => setShowAddItem(false)}><X size={20} className="text-gray-400" /></button>
+                    <button onClick={() => setShowAddItem(false)} aria-label="Close modal"><X size={20} className="text-gray-400" /></button>
                   </div>
                   <div className="space-y-4">
                     <input

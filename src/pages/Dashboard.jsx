@@ -279,6 +279,12 @@ function Dashboard() {
 
   const handleMoodUpdate = async (newMood) => {
     try {
+      setUser((prev) => {
+        if (!prev) return prev;
+        const updated = { ...prev, mood: newMood };
+        localStorage.setItem('user', JSON.stringify(updated));
+        return updated;
+      });
       await axios.post(`${API_URL}/api/auth/update-mood`, { userId: user._id || user.id, mood: newMood });
       toast.success(`Mood: ${newMood}`);
       fetchUserProfile();
@@ -786,10 +792,10 @@ function Dashboard() {
           {/* Mobile App Branding */}
           <div className="lg:hidden">
             <p className="text-[11px] font-bold text-gray-500">Hello, {user?.name || 'Love'} 👋</p>
-            <h1 className="text-xl font-black tracking-tight text-gray-900 flex items-center gap-1 font-sans">
+            <h1 className="text-xl font-black tracking-tight text-gray-900 flex items-center font-sans">
               <span>Love</span>
               <span className="text-pink-500">-Verse</span>
-              <Heart size={14} className="text-pink-500 fill-pink-500 inline ml-0.5" />
+              <Heart size={14} className="text-pink-500 fill-pink-500 inline ml-1.5" />
             </h1>
           </div>
 
@@ -942,7 +948,11 @@ function Dashboard() {
                   <span className="font-serif italic text-2xl text-rose-100 font-light">days</span>
                 </div>
                 <p className="text-xs text-rose-100/90 font-medium mt-1">
-                  Since {user?.anniversaryDate ? new Date(user.anniversaryDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Aug 29'} • Level {level}, stronger every day
+                  Since {user?.anniversaryDate
+                    ? new Date(user.anniversaryDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                    : user?.createdAt
+                    ? new Date(user.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                    : 'Today'} • Level {level}, stronger every day
                 </p>
               </div>
 
@@ -1143,7 +1153,7 @@ function Dashboard() {
               <div 
                 onClick={() => {
                   if (!isPremium) {
-                    setPremiumFeature('Watch Together Cinema');
+                    setPremiumFeatureName('Watch Together Cinema');
                     setShowPremiumModal(true);
                     return;
                   }

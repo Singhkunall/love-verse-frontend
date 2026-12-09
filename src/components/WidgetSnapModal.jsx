@@ -177,11 +177,12 @@ export default function WidgetSnapModal({ isOpen, onClose, user, partnerName, da
             </div>
             <div>
               <h2 className="font-bold text-sm text-white">Home Screen Snap 📸</h2>
-              <p className="text-[11px] text-rose-300">Will reflect on {partnerName}'s phone widget</p>
+              <p className="text-[11px] text-rose-300">Will reflect on {String(partnerName || 'Partner').trim()}&apos;s phone widget</p>
             </div>
           </div>
           <button
             onClick={() => { stopCamera(); onClose(); }}
+            aria-label="Close modal"
             className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all"
           >
             <X size={16} />

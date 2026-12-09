@@ -1038,9 +1038,7 @@ function Chat({
       </div>
 
       {showRoutine && (
-        <div className="p-3 bg-white/90 rounded-2xl border border-rose-100 animate-in slide-in-from-top-4 mb-2 shadow-sm z-10">
-          <Routine user={user} socket={socket} />
-        </div>
+        <Routine user={user} socket={socket} onClose={() => setShowRoutine(false)} />
       )}
 
       {/* Messages Feed with Subtle Heart Pattern Watermark & Grouping */}
@@ -1201,15 +1199,15 @@ function Chat({
           </div>
         )}
         <div className="bg-white/95 backdrop-blur-2xl rounded-full p-2 flex items-center gap-1.5 border border-white shadow-xl shadow-rose-100/50">
-          <label className="p-2 text-[#aa2c4c] hover:bg-rose-50 rounded-full cursor-pointer transition-all flex items-center justify-center" title="Send Photo">
+          <label className="w-10 h-10 text-[#aa2c4c] hover:bg-rose-50 rounded-full cursor-pointer transition-all flex items-center justify-center shrink-0" title="Send Photo">
             {isUploading ? <Loader2 size={18} className="animate-spin text-rose-500" /> : <ImageIcon size={19} className="text-[#aa2c4c]" />}
             <input type="file" className="hidden" accept="image/*" onChange={handleMediaUpload} disabled={isUploading} />
           </label>
-          <label className="p-2 text-[#aa2c4c] hover:bg-rose-50 rounded-full cursor-pointer transition-all flex items-center justify-center" title="Send Video">
+          <label className="w-10 h-10 text-[#aa2c4c] hover:bg-rose-50 rounded-full cursor-pointer transition-all flex items-center justify-center shrink-0" title="Send Video">
             {isUploading ? <Loader2 size={18} className="animate-spin text-rose-500" /> : <Film size={19} className="text-[#aa2c4c]" />}
             <input type="file" className="hidden" accept="video/*" onChange={handleMediaUpload} disabled={isUploading} />
           </label>
-          <button onClick={() => setShowEmoji(!showEmoji)} className="p-2 text-[#aa2c4c] hover:bg-rose-50 rounded-full transition-all flex items-center justify-center">
+          <button onClick={() => setShowEmoji(!showEmoji)} aria-label="Toggle emoji picker" className="w-10 h-10 text-[#aa2c4c] hover:bg-rose-50 rounded-full transition-all flex items-center justify-center shrink-0">
             <Smile size={19} className="text-[#aa2c4c]" />
           </button>
           <input
@@ -1225,12 +1223,13 @@ function Chat({
             <button
               onClick={recording ? stopRecording : startRecording}
               disabled={sendingVoice}
+              aria-label={recording ? 'Stop recording' : 'Record voice message'}
               className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${recording ? 'bg-red-500 text-white animate-pulse' : 'bg-rose-50 text-rose-500 hover:bg-rose-100'}`}
             >
               {sendingVoice ? <Loader2 size={16} className="animate-spin" /> : recording ? <MicOff size={16} /> : <Mic size={16} />}
             </button>
           ) : (
-            <button onClick={sendMessage} className="w-10 h-10 bg-[#aa2c4c] text-white rounded-full flex items-center justify-center shadow-md hover:scale-105 transition-all">
+            <button onClick={sendMessage} aria-label="Send message" className="w-10 h-10 bg-[#aa2c4c] text-white rounded-full flex items-center justify-center shadow-md hover:scale-105 transition-all">
               <Send size={16} />
             </button>
           )}

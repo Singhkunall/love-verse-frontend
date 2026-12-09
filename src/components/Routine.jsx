@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Trash2, Plus, CheckCircle2, Circle, Calendar, Heart } from 'lucide-react';
 import io from 'socket.io-client';
 import axios from 'axios';
+import toast from 'react-hot-toast';
 
 import { API_URL } from '../utils/config';
 
@@ -38,9 +39,25 @@ function Routine({ user, onClose, socket: externalSocket }) {
     } catch (err) { console.error("Error fetching tasks", err); }
   };
 
+  useEffect(() => {
+    if (!onClose) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   // 2. Add New Task
   const addTask = async () => {
-    if (!newTask.trim()) return;
+    if (!partnerId) {
+      toast.error('Connect your partner first to add a routine task! 💕');
+      return;
+    }
+    if (!newTask.trim()) {
+      toast.error('Please enter a task first!');
+      return;
+    }
     const taskData = {
       roomId,
       text: newTask,
@@ -52,7 +69,10 @@ function Routine({ user, onClose, socket: externalSocket }) {
       socket.emit("update_task", { roomId }); // Partner ko signal bhejo
       setNewTask("");
       fetchTasks();
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      console.error(err);
+      toast.error('Could not add task');
+    }
   };
 
   // 3. Toggle Task (Complete/Incomplete)
@@ -83,7 +103,7 @@ function Routine({ user, onClose, socket: externalSocket }) {
           <Calendar className="text-rose-500" size={20} />
           <h2 className="font-black text-gray-800 tracking-tight">Our Routine</h2>
         </div>
-        <button onClick={onClose} className="text-gray-400 hover:text-rose-500 font-bold text-xl">×</button>
+        <button onClick={onClose} aria-label="Close routines" className="w-9 h-9 rounded-full flex items-center justify-center text-gray-400 hover:text-rose-500 font-bold text-xl">×</button>
       </div>
 
       {/* Input Section */}
@@ -97,7 +117,7 @@ function Routine({ user, onClose, socket: externalSocket }) {
             placeholder="Add a sweet task..."
             className="w-full bg-transparent p-3 outline-none text-sm text-gray-600"
           />
-          <button onClick={addTask} className="bg-rose-500 text-white p-2.5 rounded-xl hover:bg-rose-600 transition-all shadow-md">
+          <button onClick={addTask} aria-label="Add task" className="bg-rose-500 text-white p-2.5 rounded-xl hover:bg-rose-600 transition-all shadow-md">
             <Plus size={18} />
           </button>
         </div>

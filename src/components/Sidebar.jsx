@@ -181,7 +181,7 @@ const Sidebar = ({ activeTab, setActiveTab, user, handleLogout, sendNudge, onSen
                                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" /> Active Couple Sanctuary
                                 </p>
                             </div>
-                            <button onClick={() => setMobileMenuOpen(false)} className="p-2 text-gray-400 hover:text-gray-600 rounded-full bg-rose-50 border border-rose-100">
+                            <button onClick={() => setMobileMenuOpen(false)} aria-label="Close menu" className="p-2 text-gray-400 hover:text-gray-600 rounded-full bg-rose-50 border border-rose-100">
                                 <X size={16} />
                             </button>
                         </div>
