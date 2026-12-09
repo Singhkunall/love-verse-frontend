@@ -1814,6 +1814,12 @@ function WatchTogether({ user, roomId, socket }) {
           📽️ Cinema
         </button>
         <button
+          onClick={() => setActiveTab('reels')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${activeTab === 'reels' ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
+        >
+          📱 Reels
+        </button>
+        <button
           onClick={() => setActiveTab('direct')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${activeTab === 'direct' ? 'bg-rose-500 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
         >
@@ -1958,18 +1964,18 @@ function WatchTogether({ user, roomId, socket }) {
           </div>
         )}
 
-        {/* TAB 2: VIRTUAL CINEMA SCREEN SHARE & LOCAL MOVIE STREAM */}
-        {activeTab === 'screen_share' && (
+        {/* TAB 2 & REELS: VIRTUAL CINEMA & LIVE REELS SCREEN SHARE PLAYER */}
+        {(activeTab === 'screen_share' || activeTab === 'reels') && (
           <div className="bg-slate-950 p-4 space-y-4 text-center rounded-3xl text-white border border-slate-800 shadow-2xl">
             <div className="flex flex-wrap justify-between items-center gap-2 px-1">
               <div className="flex items-center gap-2">
                 <span className={`w-3 h-3 rounded-full ${isSharingScreen || isReceivingStream ? 'bg-green-500 animate-ping' : 'bg-gray-400'}`} />
                 <h4 className="text-xs md:text-sm font-black text-white">
                   {isSharingScreen
-                    ? 'Virtual Cinema Stream Active! 📽️'
+                    ? activeTab === 'reels' ? 'Live Reels Screen Sharing! 📱✨' : 'Virtual Cinema Stream Active! 📽️'
                     : isReceivingStream
-                    ? `${streamerName || 'Partner'}'s Stream Live! 🍿`
-                    : 'Virtual Cinema Mode'}
+                    ? `${streamerName || 'Partner'}'s Live Screen! 🍿`
+                    : activeTab === 'reels' ? 'Live Instagram Reels Together 📱' : 'Virtual Cinema Mode'}
                 </h4>
               </div>
 
@@ -2013,30 +2019,47 @@ function WatchTogether({ user, roomId, socket }) {
                   </button>
                 ) : !isReceivingStream && (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <input
-                      ref={localFileInputRef}
-                      type="file"
-                      accept="video/*"
-                      onChange={startLocalMovieStream}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => localFileInputRef.current?.click()}
-                      className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-black text-xs shadow-lg transition-all flex items-center gap-1.5"
-                    >
-                      🎬 Stream Local Video
-                    </button>
+                    {activeTab === 'screen_share' && (
+                      <>
+                        <input
+                          ref={localFileInputRef}
+                          type="file"
+                          accept="video/*"
+                          onChange={startLocalMovieStream}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => localFileInputRef.current?.click()}
+                          className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-black text-xs shadow-lg transition-all flex items-center gap-1.5"
+                        >
+                          🎬 Stream Local Video
+                        </button>
+                      </>
+                    )}
                     <button
                       onClick={startScreenShareCinema}
-                      className="px-4 py-2 bg-rose-500 text-white rounded-xl font-black text-xs shadow-lg hover:bg-rose-600 transition-all flex items-center gap-1.5"
+                      className={`px-4 py-2 text-white rounded-xl font-black text-xs shadow-lg transition-all flex items-center gap-1.5 ${
+                        activeTab === 'reels'
+                          ? 'bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90'
+                          : 'bg-rose-500 hover:bg-rose-600'
+                      }`}
                     >
-                      <Video size={14} /> Start Screen Share 🍿
+                      <Video size={14} /> {activeTab === 'reels' ? 'Share Reels Screen 📱' : 'Start Screen Share 🍿'}
                     </button>
                   </div>
                 )}
               </div>
             </div>
+
+            {activeTab === 'reels' && !isSharingScreen && !isReceivingStream && (
+              <div className="bg-gradient-to-r from-pink-500/10 to-purple-600/10 border border-pink-500/25 rounded-2xl p-3 text-left text-xs text-gray-200 space-y-1">
+                <p className="font-black text-pink-300">📱 How to Scroll Instagram Reels Together:</p>
+                <p>1. Tap <strong>Share Reels Screen 📱</strong> and allow Android screen capture.</p>
+                <p>2. Open <strong>Instagram</strong> on your phone and keep scrolling Reels normally.</p>
+                <p>3. Your partner sees your live Reels screen & audio right here in real time!</p>
+              </div>
+            )}
 
             {/* Problem 2 Fix: Screen Share Clean Stream Tip Banner */}
             {isSharingScreen && (
