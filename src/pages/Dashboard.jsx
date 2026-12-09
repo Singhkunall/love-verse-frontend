@@ -15,7 +15,7 @@ import SettingsModal from '../components/SettingsModal';
 import WidgetSnapModal from '../components/WidgetSnapModal';
 import PremiumModal from '../components/PremiumModal';
 import { mobileService } from '../utils/mobileService';
-import API_URL, { getStoredUserRaw, updateStoredUser, clearAuthSession } from '../utils/config';
+import API_URL, { getStoredToken, getStoredUserRaw, updateStoredUser, clearAuthSession } from '../utils/config';
 import { compressImage } from '../utils/imageCompressor';
 
 // Code-split heavy secondary tabs & games to reduce initial bundle size
@@ -34,7 +34,9 @@ const CoupleQuiz = lazy(() => import('../components/CoupleQuiz'));
 const TicTacToe = lazy(() => import('../components/TicTacToe'));
 const WouldYouRather = lazy(() => import('../components/WouldYouRather'));
 
-const socket = io.connect(API_URL);
+const socket = io.connect(API_URL, {
+  auth: (cb) => cb({ token: getStoredToken() })
+});
 
 class TabErrorBoundary extends React.Component {
   constructor(props) {

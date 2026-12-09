@@ -13,10 +13,14 @@ import Routine from './Routine';
 import { mobileService } from '../utils/mobileService';
 import { compressImage } from '../utils/imageCompressor';
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://love-verse-backend.onrender.com';
+import { API_URL, getStoredToken } from '../utils/config';
 let fallbackSocket = null;
 const getFallbackSocket = () => {
-  if (!fallbackSocket) fallbackSocket = io.connect(API_URL);
+  if (!fallbackSocket) {
+    fallbackSocket = io.connect(API_URL, {
+      auth: (cb) => cb({ token: getStoredToken() })
+    });
+  }
   return fallbackSocket;
 };
 

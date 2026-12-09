@@ -62,8 +62,8 @@ public class MainActivity extends BridgeActivity {
             WebSettings settings = webView.getSettings();
             settings.setJavaScriptEnabled(true);
             settings.setMediaPlaybackRequiresUserGesture(false);
-            settings.setAllowFileAccess(true);
-            settings.setAllowContentAccess(true);
+            settings.setAllowFileAccess(false);
+            settings.setAllowContentAccess(false);
             settings.setDomStorageEnabled(true);
             settings.setDatabaseEnabled(true);
 
@@ -104,6 +104,7 @@ public class MainActivity extends BridgeActivity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
+                            if (!isTrustedBridgeCaller()) return;
                             if (googleSignInClient != null) {
                                 googleSignInClient.signOut().addOnCompleteListener(task -> {
                                     startActivityForResult(googleSignInClient.getSignInIntent(), RC_GOOGLE_SIGN_IN);
@@ -118,6 +119,7 @@ public class MainActivity extends BridgeActivity {
                 @android.webkit.JavascriptInterface
                 public void start(String appId, String channelName, String token, int uid) {
                     runOnUiThread(() -> {
+                        if (!isTrustedBridgeCaller()) return;
                         pendingScreenAppId = appId;
                         pendingScreenChannel = channelName;
                         pendingScreenToken = token;
@@ -207,6 +209,16 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleCallIntent(intent);
+    }
+
+    private boolean isTrustedBridgeCaller() {
+        WebView wv = this.bridge != null ? this.bridge.getWebView() : null;
+        if (wv == null) return false;
+        String url = wv.getUrl();
+        if (url == null) return false;
+        android.net.Uri uri = android.net.Uri.parse(url);
+        String host = uri.getHost();
+        return "love-verse-frontend.vercel.app".equals(host) || "localhost".equals(host);
     }
 
     private void handleCallIntent(Intent intent) {

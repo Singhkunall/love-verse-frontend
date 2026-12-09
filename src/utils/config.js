@@ -2,6 +2,7 @@ import axios from 'axios';
 
 const rawUrl = import.meta.env.VITE_API_URL || 'https://love-verse-backend.onrender.com';
 export const API_URL = (rawUrl && !rawUrl.includes('localhost')) ? rawUrl : 'https://love-verse-backend.onrender.com';
+export const AGORA_APP_ID = import.meta.env.VITE_AGORA_APP_ID || 'a5839042b3224b1a8d052b610c666579';
 
 export const getStoredToken = () => sessionStorage.getItem('token') || localStorage.getItem('token');
 export const getStoredUserRaw = () => sessionStorage.getItem('user') || localStorage.getItem('user');

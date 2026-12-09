@@ -4,11 +4,15 @@ import io from 'socket.io-client';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 
-import { API_URL } from '../utils/config';
+import { API_URL, getStoredToken } from '../utils/config';
 
 let fallbackSocket = null;
 const getFallbackSocket = () => {
-  if (!fallbackSocket) fallbackSocket = io.connect(API_URL);
+  if (!fallbackSocket) {
+    fallbackSocket = io.connect(API_URL, {
+      auth: (cb) => cb({ token: getStoredToken() })
+    });
+  }
   return fallbackSocket;
 };
 

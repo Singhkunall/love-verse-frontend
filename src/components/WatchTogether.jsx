@@ -11,7 +11,7 @@ import toast from 'react-hot-toast';
 import Peer from 'peerjs';
 import AgoraRTC from 'agora-rtc-sdk-ng';
 import axios from 'axios';
-import API_URL from '../utils/config';
+import API_URL, { AGORA_APP_ID } from '../utils/config';
 import { mobileService } from '../utils/mobileService';
 import { Capacitor } from '@capacitor/core';
 
@@ -212,6 +212,8 @@ function WatchTogether({ user, roomId, socket }) {
 
   const userId = user ? (user._id || user.id || '')?.toString() : '';
   const partnerId = user?.partnerId ? (user.partnerId._id || user.partnerId || '')?.toString() : '';
+  const partnerIdRef = useRef(partnerId);
+  useEffect(() => { partnerIdRef.current = partnerId; }, [partnerId]);
 
   // Helper to resolve current active camera DOM IDs
   const getCameraDOMIds = () => {
@@ -407,6 +409,13 @@ function WatchTogether({ user, roomId, socket }) {
       });
 
       peer.on('call', (call) => {
+        // SEC-04: Only answer PeerJS calls from the paired partner
+        const expectedPeer = partnerIdRef.current ? `loveverse_stream_${partnerIdRef.current}` : '';
+        if (!expectedPeer || call.peer !== expectedPeer) {
+          console.warn("Rejected unauthorized PeerJS call from:", call.peer);
+          try { call.close(); } catch (e) {}
+          return;
+        }
         console.log("PeerJS call received from:", call.peer);
         call.answer();
         call.on('stream', (remoteStream) => {
@@ -739,7 +748,10 @@ function WatchTogether({ user, roomId, socket }) {
     if (activeTab !== 'youtube') return;
 
     const handleYTMessage = (event) => {
-      if (!event.origin || (!event.origin.includes('youtube') && !event.origin.includes('youtube-nocookie'))) return;
+      // SEC-07: Strict exact origin and iframe source check
+      const allowedOrigins = ['https://www.youtube.com', 'https://www.youtube-nocookie.com'];
+      if (!allowedOrigins.includes(event.origin)) return;
+      if (iframeRef.current?.contentWindow && event.source !== iframeRef.current.contentWindow) return;
       let data = event.data;
       if (typeof data === 'string') {
         try { data = JSON.parse(data); } catch (e) { return; }
@@ -1107,7 +1119,7 @@ function WatchTogether({ user, roomId, socket }) {
     const voiceChannel = voiceChannelName(roomId);
     const numericUid = Math.floor(Math.random() * 1000000);
     let token = null;
-    let targetAppId = "a5839042b3224b1a8d052b610c666579";
+    let targetAppId = AGORA_APP_ID;
 
     try {
       const res = await axios.post(`${API_URL}/api/agora/token`, {
@@ -1390,7 +1402,7 @@ function WatchTogether({ user, roomId, socket }) {
           ownScreenUidRef.current = screenUid;
           isAndroidNativeShareRef.current = true;
           let screenToken = '';
-          let targetAppId = "a5839042b3224b1a8d052b610c666579";
+          let targetAppId = AGORA_APP_ID;
           try {
             const res = await axios.post(`${API_URL}/api/agora/token`, {
               channelName: voiceChannel,
