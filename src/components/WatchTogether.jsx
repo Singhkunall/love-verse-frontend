@@ -59,6 +59,8 @@ function WatchTogether({ user, roomId, socket }) {
   const [hasAndroidRemoteScreen, setHasAndroidRemoteScreen] = useState(false);
   const localFileInputRef = useRef(null);
   const androidScreenTrackRef = useRef(null);
+  const remoteScreenAudioTrackRef = useRef(null);
+  const remoteSyncUntilRef = useRef(0);
   const [directMovieUrl, setDirectMovieUrl] = useState('');
   const [inputUrl, setInputUrl] = useState('');
 
@@ -220,19 +222,18 @@ function WatchTogether({ user, roomId, socket }) {
     return { remoteId: 'watch-remote-video', localId: 'watch-local-video' };
   };
 
-  // Safe track playback helper with 5-attempt retry logic for mobile DOM rendering (Problem 3 Fix)
-  const tryPlayTrack = (track, elementId, attempts = 5) => {
+  // Safe track playback helper with 5-attempt retry logic for mobile DOM rendering (BUG-08, BUG-16)
+  const tryPlayTrack = (track, elementId, attempts = 5, fitMode = 'cover') => {
     if (!track) return;
     const el = document.getElementById(elementId);
-    console.log(`[tryPlayTrack] Attempting to play track into '${elementId}' (attempts left: ${attempts}):`, el);
     if (el) {
       try {
-        track.play(elementId, { fit: 'cover' });
+        track.play(elementId, { fit: fitMode });
       } catch (e) {
         console.warn("Track play exception:", e);
       }
     } else if (attempts > 0) {
-      setTimeout(() => tryPlayTrack(track, elementId, attempts - 1), 200);
+      setTimeout(() => tryPlayTrack(track, elementId, attempts - 1, fitMode), 200);
     }
   };
 
@@ -240,13 +241,21 @@ function WatchTogether({ user, roomId, socket }) {
     const { remoteId, localId } = getCameraDOMIds(isFull);
     setTimeout(() => {
       if (remoteUserRef.current?.videoTrack) {
-        tryPlayTrack(remoteUserRef.current.videoTrack, remoteId, 5);
+        tryPlayTrack(remoteUserRef.current.videoTrack, remoteId, 5, 'cover');
       }
       if (localVideoTrackRef.current) {
-        tryPlayTrack(localVideoTrackRef.current, localId, 5);
+        tryPlayTrack(localVideoTrackRef.current, localId, 5, 'cover');
+      }
+      if (androidScreenTrackRef.current) {
+        tryPlayTrack(androidScreenTrackRef.current, 'watch-android-screen-player', 5, 'contain');
       }
     }, 200);
   };
+
+  // BUG-08: Replay Agora camera & screen tracks whenever DOM nodes remount on tab/PIP changes
+  useEffect(() => {
+    playActiveCameraTracks(isCinemaFullscreenRef.current);
+  }, [activeTab, hasRemoteVideo, isCameraOn, hasAndroidRemoteScreen]);
 
   // PiP toggle function
   const handleTogglePiP = async () => {
@@ -594,9 +603,19 @@ function WatchTogether({ user, roomId, socket }) {
     if (activeTab === 'direct' && videoRef.current?.videoWidth && videoRef.current?.videoHeight) {
       return videoRef.current.videoWidth >= videoRef.current.videoHeight ? 'landscape' : 'portrait';
     }
-    if (activeTab === 'screen_share' && screenVideoRef.current?.videoWidth && screenVideoRef.current?.videoHeight) {
-      return screenVideoRef.current.videoWidth >= screenVideoRef.current.videoHeight ? 'landscape' : 'portrait';
+    if (activeTab === 'screen_share') {
+      if (hasAndroidRemoteScreen && androidScreenTrackRef.current) {
+        const settings = androidScreenTrackRef.current.getMediaStreamTrack?.()?.getSettings?.();
+        if (settings?.width && settings?.height) {
+          return settings.width >= settings.height ? 'landscape' : 'portrait';
+        }
+        return 'portrait';
+      }
+      if (screenVideoRef.current?.videoWidth && screenVideoRef.current?.videoHeight) {
+        return screenVideoRef.current.videoWidth >= screenVideoRef.current.videoHeight ? 'landscape' : 'portrait';
+      }
     }
+    if (activeTab === 'reels') return 'portrait';
     return 'landscape'; // Default for YouTube 16:9
   };
 
@@ -735,12 +754,15 @@ function WatchTogether({ user, roomId, socket }) {
     } catch (e) {}
   };
 
-  // Mark remote sync briefly so local player events don't echo back to partner
-  const markRemoteSync = () => {
+  // Mark remote sync with timestamp window so real buffer/seek latency doesn't echo back (BUG-17)
+  const markRemoteSync = (windowMs = 1500) => {
     isRemoteSyncRef.current = true;
+    remoteSyncUntilRef.current = Date.now() + windowMs;
     setTimeout(() => {
-      isRemoteSyncRef.current = false;
-    }, 650);
+      if (Date.now() >= remoteSyncUntilRef.current) {
+        isRemoteSyncRef.current = false;
+      }
+    }, windowMs + 50);
   };
 
   // Listen to YouTube IFrame player state & time updates via postMessage
@@ -758,17 +780,19 @@ function WatchTogether({ user, roomId, socket }) {
       }
       if (!data) return;
 
+      const isSyncSuppressed = isRemoteSyncRef.current || Date.now() < remoteSyncUntilRef.current;
+
       if (data.event === 'infoDelivery' && data.info) {
         if (typeof data.info.currentTime === 'number') {
           const prevTime = ytCurrentTimeRef.current;
           const newTime = data.info.currentTime;
           ytCurrentTimeRef.current = newTime;
           // Detect manual seek (> 2.5s jump)
-          if (!isRemoteSyncRef.current && Math.abs(newTime - prevTime) > 2.5 && socket) {
+          if (!isSyncSuppressed && Math.abs(newTime - prevTime) > 2.5 && socket) {
             socket.emit("seek_video", { roomId, type: 'youtube', currentTime: newTime });
           }
         }
-        if (typeof data.info.playerState === 'number' && !isRemoteSyncRef.current && socket) {
+        if (typeof data.info.playerState === 'number' && !isSyncSuppressed && socket) {
           if (data.info.playerState === 1) {
             socket.emit("play_video", { roomId, type: 'youtube', currentTime: ytCurrentTimeRef.current });
           } else if (data.info.playerState === 2) {
@@ -810,6 +834,8 @@ function WatchTogether({ user, roomId, socket }) {
     }, 800);
 
     const handleVideoChanged = (data) => {
+      ytCurrentTimeRef.current = 0;
+      markRemoteSync(1200);
       if (data.type === 'direct') {
         setActiveTab('direct');
         setDirectMovieUrl(data.url);
@@ -822,7 +848,7 @@ function WatchTogether({ user, roomId, socket }) {
     };
 
     const handleVideoPlayed = (data) => {
-      markRemoteSync();
+      markRemoteSync(1500);
       if (data?.type === 'direct' || activeTabRef.current === 'direct') {
         const vid = videoRef.current;
         if (vid) {
@@ -833,6 +859,7 @@ function WatchTogether({ user, roomId, socket }) {
         }
       } else {
         if (typeof data?.currentTime === 'number' && Math.abs(ytCurrentTimeRef.current - data.currentTime) > 2.0) {
+          ytCurrentTimeRef.current = data.currentTime;
           sendYouTubeCommand('seekTo', [data.currentTime, true]);
         }
         sendYouTubeCommand('playVideo');
@@ -1045,6 +1072,9 @@ function WatchTogether({ user, roomId, socket }) {
       if (!AudioCtx) return;
 
       const audioCtx = new AudioCtx();
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
       audioCtxRef.current = audioCtx;
 
       const source = audioCtx.createMediaStreamSource(mediaStream);
@@ -1054,21 +1084,35 @@ function WatchTogether({ user, roomId, socket }) {
       analyserRef.current = analyser;
       source.connect(analyser);
 
-      const bufferLength = analyser.frequencyBinCount;
+      // BUG-10 & BUG-11: Use time-domain RMS, setMuted on state change, and throttle UI updates to ~10 Hz
+      const bufferLength = analyser.fftSize;
       const dataArray = new Uint8Array(bufferLength);
+      let lastUiUpdate = 0;
+      let lastGateMuted = null;
+
+      const setMicGateMuted = (shouldMute) => {
+        if (lastGateMuted === shouldMute) return;
+        lastGateMuted = shouldMute;
+        localAudioTrackRef.current?.setMuted?.(shouldMute);
+      };
 
       const checkVolume = () => {
         if (!analyserRef.current) return;
 
-        analyserRef.current.getByteFrequencyData(dataArray);
-        let sum = 0;
+        analyserRef.current.getByteTimeDomainData(dataArray);
+        let sumSq = 0;
         for (let i = 0; i < bufferLength; i++) {
-          sum += dataArray[i];
+          const sample = (dataArray[i] - 128) / 128;
+          sumSq += sample * sample;
         }
-        const average = sum / bufferLength;
-        const normalizedLevel = Math.min(Math.round((average / 128) * 100), 100);
+        const rms = Math.sqrt(sumSq / bufferLength);
+        const normalizedLevel = Math.min(Math.round(rms * 280), 100);
 
-        setMicLevel(normalizedLevel);
+        const now = performance.now();
+        if (now - lastUiUpdate >= 100) {
+          lastUiUpdate = now;
+          setMicLevel(normalizedLevel);
+        }
 
         const currentMode = voiceModeRef.current;
         const currentIsMuted = isVoiceMicMutedRef.current;
@@ -1076,27 +1120,25 @@ function WatchTogether({ user, roomId, socket }) {
 
         if (localAudioTrackRef.current) {
           if (currentIsMuted) {
-            localAudioTrackRef.current.setEnabled(false);
+            setMicGateMuted(true);
           } else if (currentMode === 'always_on') {
-            localAudioTrackRef.current.setEnabled(true);
+            setMicGateMuted(false);
           } else if (currentMode === 'push_to_talk') {
-            localAudioTrackRef.current.setEnabled(isPttPressedRef.current);
+            setMicGateMuted(!isPttPressedRef.current);
           } else if (currentMode === 'auto_gate') {
             if (normalizedLevel > currentThreshold) {
-              localAudioTrackRef.current.setEnabled(true);
+              setMicGateMuted(false);
               if (silenceTimerRef.current) {
                 clearTimeout(silenceTimerRef.current);
                 silenceTimerRef.current = null;
               }
-            } else {
-              if (!silenceTimerRef.current) {
-                silenceTimerRef.current = setTimeout(() => {
-                  if (localAudioTrackRef.current && voiceModeRef.current === 'auto_gate') {
-                    localAudioTrackRef.current.setEnabled(false);
-                  }
-                  silenceTimerRef.current = null;
-                }, 400);
-              }
+            } else if (!silenceTimerRef.current) {
+              silenceTimerRef.current = setTimeout(() => {
+                if (localAudioTrackRef.current && voiceModeRef.current === 'auto_gate') {
+                  setMicGateMuted(true);
+                }
+                silenceTimerRef.current = null;
+              }, 400);
             }
           }
         }
@@ -1148,6 +1190,11 @@ function WatchTogether({ user, roomId, socket }) {
       await client.subscribe(remoteUser, mediaType);
 
       if (mediaType === "audio") {
+        if (isScreenUid) {
+          remoteScreenAudioTrackRef.current = remoteUser.audioTrack;
+          remoteUser.audioTrack?.setVolume(100);
+          setIsMuted(false);
+        }
         remoteUser.audioTrack?.play();
       }
       if (mediaType === "video") {
@@ -1155,22 +1202,47 @@ function WatchTogether({ user, roomId, socket }) {
           androidScreenTrackRef.current = remoteUser.videoTrack;
           setHasAndroidRemoteScreen(true);
           setIsReceivingStream(true);
+          setIsMuted(false);
           setActiveTab('screen_share');
-          tryPlayTrack(remoteUser.videoTrack, 'watch-android-screen-player', 8);
+          tryPlayTrack(remoteUser.videoTrack, 'watch-android-screen-player', 8, 'contain');
           toast.success("Partner's Live Screen Connected! 📱🍿");
         } else {
           remoteUserRef.current = remoteUser;
           setHasRemoteVideo(true);
           const { remoteId } = getCameraDOMIds();
-          tryPlayTrack(remoteUser.videoTrack, remoteId, 5);
+          tryPlayTrack(remoteUser.videoTrack, remoteId, 5, 'cover');
           toast.success("Partner Turned On Live Camera! 📹✨");
         }
+      }
+    });
+
+    // BUG-09: Clear dead video/audio state when partner unpublishes without leaving
+    client.on("user-unpublished", (remoteUser, mediaType) => {
+      const rUid = Number(remoteUser?.uid);
+      if (rUid >= 2000000) {
+        if (mediaType === "video") {
+          androidScreenTrackRef.current = null;
+          setHasAndroidRemoteScreen(false);
+          setIsReceivingStream(false);
+        }
+        if (mediaType === "audio") {
+          remoteScreenAudioTrackRef.current = null;
+        }
+        return;
+      }
+      if (mediaType === "video") {
+        remoteUserRef.current = null;
+        setHasRemoteVideo(false);
+      }
+      if (mediaType === "audio") {
+        setIsPartnerSpeaking(false);
       }
     });
 
     client.on("user-left", (remoteUser) => {
       if (Number(remoteUser?.uid) >= 2000000) {
         androidScreenTrackRef.current = null;
+        remoteScreenAudioTrackRef.current = null;
         setHasAndroidRemoteScreen(false);
         setIsReceivingStream(false);
         return;
@@ -1254,15 +1326,18 @@ function WatchTogether({ user, roomId, socket }) {
         const { client, uid } = await ensureAgoraClient();
         joinedClient = client;
 
-        // Real-time partner-speaking detection + automatic movie-volume ducking
+        // BUG-12: Real-time partner-speaking detection (ignore screen uids >= 2M) + movie/YouTube ducking
         client.enableAudioVolumeIndicator();
         client.off?.("volume-indicator");
         client.on("volume-indicator", (volumes) => {
-          const partnerSpeaking = volumes.some(v => v.uid !== uid && v.level > 12);
+          const partnerSpeaking = volumes.some(v => v.uid !== uid && Number(v.uid) < 2000000 && v.level > 12);
           setIsPartnerSpeaking(partnerSpeaking);
           if (isAudioDuckingRef.current) {
             if (screenVideoRef.current) screenVideoRef.current.volume = partnerSpeaking ? 0.25 : 1.0;
             if (videoRef.current) videoRef.current.volume = partnerSpeaking ? 0.25 : 1.0;
+            if (activeTabRef.current === 'youtube') {
+              sendYouTubeCommand('setVolume', [partnerSpeaking ? 25 : 100]);
+            }
           }
         });
 
@@ -1310,9 +1385,10 @@ function WatchTogether({ user, roomId, socket }) {
 
   const toggleMicMuteWatch = () => {
     if (localAudioTrackRef.current) {
-      localAudioTrackRef.current.setEnabled(isVoiceMicMuted);
-      setIsVoiceMicMuted(!isVoiceMicMuted);
-      toast.success(isVoiceMicMuted ? "Mic Unmuted 🎙️" : "Mic Muted 🔇");
+      const nextMuted = !isVoiceMicMuted;
+      localAudioTrackRef.current.setMuted?.(nextMuted);
+      setIsVoiceMicMuted(nextMuted);
+      toast.success(nextMuted ? "Mic Muted 🔇" : "Mic Unmuted 🎙️");
     }
   };
 
@@ -1580,10 +1656,14 @@ function WatchTogether({ user, roomId, socket }) {
   }, [roomId, partnerId, userId, socket]);
 
   const toggleMuteCinema = () => {
-    if (screenVideoRef.current) {
-      screenVideoRef.current.muted = !isMuted;
-      setIsMuted(!isMuted);
+    const nextMuted = !isMuted;
+    if (remoteScreenAudioTrackRef.current) {
+      remoteScreenAudioTrackRef.current.setVolume(nextMuted ? 0 : 100);
     }
+    if (screenVideoRef.current) {
+      screenVideoRef.current.muted = nextMuted;
+    }
+    setIsMuted(nextMuted);
   };
 
   const handleLoadVideo = (e) => {
