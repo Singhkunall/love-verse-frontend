@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import { 
   PlaySquare, Link as LinkIcon, Search, Sparkles, Film, AlertCircle, Tv, Monitor, 
@@ -105,6 +105,16 @@ function WatchTogether({ user, roomId, socket }) {
   const isRemoteSyncRef = useRef(false);
   const ytCurrentTimeRef = useRef(0);
   const activeTabRef = useRef('youtube');
+  const screenSourceTypeRef = useRef(null); // 'display' | 'file' | 'peer' | null
+  const ownScreenUidRef = useRef(null);
+  const isAndroidNativeShareRef = useRef(false);
+  const isSharingScreenRef = useRef(false);
+  const localMovieUrlRef = useRef('');
+  const agoraModeRef = useRef('idle'); // 'idle' | 'passive' | 'voice'
+  const agoraUidRef = useRef(null);
+
+  useEffect(() => { isSharingScreenRef.current = isSharingScreen; }, [isSharingScreen]);
+  useEffect(() => { localMovieUrlRef.current = localMovieUrl; }, [localMovieUrl]);
 
   useEffect(() => { voiceModeRef.current = voiceMode; }, [voiceMode]);
   useEffect(() => { isVoiceMicMutedRef.current = isVoiceMicMuted; }, [isVoiceMicMuted]);
@@ -401,6 +411,7 @@ function WatchTogether({ user, roomId, socket }) {
         call.answer();
         call.on('stream', (remoteStream) => {
           console.log("PeerJS remoteStream attached successfully!", remoteStream);
+          screenSourceTypeRef.current = 'peer';
           remoteStreamRef.current = remoteStream;
           setHasRemoteStream(true);
           setActiveTab('screen_share');
@@ -424,9 +435,12 @@ function WatchTogether({ user, roomId, socket }) {
   }, [userId]);
 
   // Screen stream binding helper
-  const bindScreenVideoStream = () => {
+  const bindScreenVideoStream = useCallback(() => {
     try {
       const vid = screenVideoRef.current;
+      // Local file playback uses vid.src + captureStream(); never overwrite it with its own capture
+      if (isSharingScreen && screenSourceTypeRef.current === 'file') return;
+
       const targetStream = isSharingScreen ? mediaStreamRef.current : (isReceivingStream ? remoteStreamRef.current : null);
 
       if (!vid || !targetStream) return;
@@ -453,14 +467,14 @@ function WatchTogether({ user, roomId, socket }) {
     } catch (err) {
       console.warn("bindScreenVideoStream exception:", err);
     }
-  };
+  }, [isSharingScreen, isReceivingStream]);
 
-  const setScreenVideoRef = (el) => {
+  const setScreenVideoRef = useCallback((el) => {
     screenVideoRef.current = el;
     if (el) {
       bindScreenVideoStream();
     }
-  };
+  }, [bindScreenVideoStream]);
 
   // Event-Driven Screen Stream Binding
   useEffect(() => {
@@ -489,19 +503,56 @@ function WatchTogether({ user, roomId, socket }) {
     return () => clearInterval(syncInterval);
   }, [isReceivingStream, isSharingScreen]);
 
-  // Clean up Voice & Camera on unmount
-  useEffect(() => {
-    return () => {
-      stopVoiceGate();
-      if (localAudioTrackRef.current) {
+  // Centralized teardown for stream, native service, and Agora voice/video (BUG-18)
+  const teardownAll = () => {
+    try { stopVoiceGate(); } catch (e) {}
+    if (localMovieUrlRef.current) {
+      try { URL.revokeObjectURL(localMovieUrlRef.current); } catch (e) {}
+    }
+    try {
+      activePeerCallRef.current?.close();
+      activePeerCallRef.current = null;
+    } catch (e) {}
+    if (mediaStreamRef.current) {
+      try { mediaStreamRef.current.getTracks().forEach(track => track.stop()); } catch (e) {}
+      mediaStreamRef.current = null;
+    }
+    if (isAndroidNativeShareRef.current && Capacitor.isNativePlatform() && window.LoveVerseScreenShare?.stop) {
+      try { window.LoveVerseScreenShare.stop(); } catch (e) {}
+    }
+    if (isSharingScreenRef.current && socket && roomId) {
+      try { socket.emit("end_cinema_stream", { roomId }); } catch (e) {}
+    }
+    ownScreenUidRef.current = null;
+    isAndroidNativeShareRef.current = false;
+    screenSourceTypeRef.current = null;
+
+    if (localAudioTrackRef.current) {
+      try {
         localAudioTrackRef.current.stop();
         localAudioTrackRef.current.close();
-      }
-      if (localVideoTrackRef.current) {
+      } catch (e) {}
+      localAudioTrackRef.current = null;
+    }
+    if (localVideoTrackRef.current) {
+      try {
         localVideoTrackRef.current.stop();
         localVideoTrackRef.current.close();
-      }
-      agoraVoiceClientRef.current?.leave();
+      } catch (e) {}
+      localVideoTrackRef.current = null;
+    }
+    if (agoraVoiceClientRef.current) {
+      try { agoraVoiceClientRef.current.leave(); } catch (e) {}
+      agoraVoiceClientRef.current = null;
+    }
+    agoraModeRef.current = 'idle';
+    agoraUidRef.current = null;
+  };
+
+  // Clean up Voice, Camera & Active Streams on unmount
+  useEffect(() => {
+    return () => {
+      teardownAll();
     };
   }, []);
 
@@ -725,9 +776,20 @@ function WatchTogether({ user, roomId, socket }) {
 
     socket.emit("join_chat", roomId);
 
+    const handleSocketConnect = () => {
+      socket.emit("join_chat", roomId);
+      if (!isSharingScreenRef.current && !remoteStreamRef.current && !androidScreenTrackRef.current) {
+        socket.emit("request_cinema_stream", {
+          roomId,
+          receiverPeerId: peerRef.current?.id || `loveverse_stream_${userId}`
+        });
+      }
+    };
+    socket.on("connect", handleSocketConnect);
+
     // Late-joiner: if partner is already streaming, request the active stream
     const lateJoinTimer = setTimeout(() => {
-      if (!isSharingScreen && !remoteStreamRef.current && peerRef.current) {
+      if (!isSharingScreenRef.current && !remoteStreamRef.current && !androidScreenTrackRef.current) {
         socket.emit("request_cinema_stream", {
           roomId,
           receiverPeerId: peerRef.current?.id || `loveverse_stream_${userId}`
@@ -786,6 +848,7 @@ function WatchTogether({ user, roomId, socket }) {
     };
 
     const handleCinemaStarted = (data) => {
+      if (isSharingScreenRef.current) return;
       setActiveTab('screen_share');
       setIsReceivingStream(true);
       setStreamerName(data.userName || 'Partner');
@@ -793,7 +856,7 @@ function WatchTogether({ user, roomId, socket }) {
         streamerPeerIdRef.current = data.streamerPeerId;
       }
 
-      if (data.isAndroidNative && !agoraVoiceClientRef.current) {
+      if (data.isAndroidNative) {
         joinAgoraPassiveListener();
       } else if (socket && peerRef.current) {
         setTimeout(() => {
@@ -815,7 +878,14 @@ function WatchTogether({ user, roomId, socket }) {
     };
 
     const handleCinemaRequested = (data) => {
-      if (isSharingScreen && mediaStreamRef.current && peerRef.current && data.receiverPeerId) {
+      if (!isSharingScreenRef.current) return;
+      if (isAndroidNativeShareRef.current) {
+        socket.emit("start_cinema_stream", {
+          roomId,
+          userName: user?.name || 'Partner',
+          isAndroidNative: true
+        });
+      } else if (mediaStreamRef.current && peerRef.current && data.receiverPeerId) {
         console.log("Re-sending screen share call to receiver:", data.receiverPeerId);
         activePeerCallRef.current = peerRef.current.call(data.receiverPeerId, mediaStreamRef.current);
       }
@@ -823,7 +893,10 @@ function WatchTogether({ user, roomId, socket }) {
 
     const handleCinemaEnded = () => {
       setIsReceivingStream(false);
+      setHasAndroidRemoteScreen(false);
+      androidScreenTrackRef.current = null;
       remoteStreamRef.current = null;
+      screenSourceTypeRef.current = null;
       setHasRemoteStream(false);
       setAutoplayBlocked(false);
       if (screenVideoRef.current) {
@@ -868,6 +941,7 @@ function WatchTogether({ user, roomId, socket }) {
 
     return () => {
       clearTimeout(lateJoinTimer);
+      socket.off("connect", handleSocketConnect);
       socket.off("video_changed", handleVideoChanged);
       socket.off("video_played", handleVideoPlayed);
       socket.off("video_paused", handleVideoPaused);
@@ -1024,60 +1098,105 @@ function WatchTogether({ user, roomId, socket }) {
     }
   };
 
+  // Unified Agora client creator/reuser (BUG-02, BUG-04)
+  const ensureAgoraClient = async () => {
+    if (agoraVoiceClientRef.current && agoraModeRef.current !== 'idle') {
+      return { client: agoraVoiceClientRef.current, uid: agoraUidRef.current };
+    }
+
+    const voiceChannel = voiceChannelName(roomId);
+    const numericUid = Math.floor(Math.random() * 1000000);
+    let token = null;
+    let targetAppId = "a5839042b3224b1a8d052b610c666579";
+
+    try {
+      const res = await axios.post(`${API_URL}/api/agora/token`, {
+        channelName: voiceChannel,
+        uid: numericUid
+      });
+      if (res.data?.appId) targetAppId = res.data.appId;
+      token = res.data?.token || null;
+    } catch (tokenErr) {
+      console.warn("Agora token fetch warning, attempting direct join:", tokenErr);
+    }
+
+    const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
+    agoraVoiceClientRef.current = client;
+    agoraUidRef.current = numericUid;
+
+    client.on("user-published", async (remoteUser, mediaType) => {
+      const rUid = Number(remoteUser.uid);
+      const isScreenUid = rUid >= 2000000;
+
+      // BUG-02: Never subscribe to our own Android screen stream
+      if (isScreenUid && (isSharingScreenRef.current || (ownScreenUidRef.current && rUid === Number(ownScreenUidRef.current)))) {
+        return;
+      }
+
+      await client.subscribe(remoteUser, mediaType);
+
+      if (mediaType === "audio") {
+        remoteUser.audioTrack?.play();
+      }
+      if (mediaType === "video") {
+        if (isScreenUid) {
+          androidScreenTrackRef.current = remoteUser.videoTrack;
+          setHasAndroidRemoteScreen(true);
+          setIsReceivingStream(true);
+          setActiveTab('screen_share');
+          tryPlayTrack(remoteUser.videoTrack, 'watch-android-screen-player', 8);
+          toast.success("Partner's Live Screen Connected! 📱🍿");
+        } else {
+          remoteUserRef.current = remoteUser;
+          setHasRemoteVideo(true);
+          const { remoteId } = getCameraDOMIds();
+          tryPlayTrack(remoteUser.videoTrack, remoteId, 5);
+          toast.success("Partner Turned On Live Camera! 📹✨");
+        }
+      }
+    });
+
+    client.on("user-left", (remoteUser) => {
+      if (Number(remoteUser?.uid) >= 2000000) {
+        androidScreenTrackRef.current = null;
+        setHasAndroidRemoteScreen(false);
+        setIsReceivingStream(false);
+        return;
+      }
+      remoteUserRef.current = null;
+      setHasRemoteVideo(false);
+      setIsPartnerSpeaking(false);
+      if (agoraModeRef.current === 'voice') {
+        toast("Partner disconnected voice/video.");
+      }
+    });
+
+    try {
+      await client.join(targetAppId, voiceChannel, token, numericUid);
+    } catch (joinErr) {
+      try { await client.leave(); } catch (e) {}
+      agoraVoiceClientRef.current = null;
+      agoraUidRef.current = null;
+      agoraModeRef.current = 'idle';
+      throw joinErr;
+    }
+
+    return { client, uid: numericUid };
+  };
+
   // Passive Agora listener so Partner B receives Partner A's Android screen stream even without Voice Chat on
   const joinAgoraPassiveListener = async () => {
-    if (agoraVoiceClientRef.current || !roomId) return;
+    if (!roomId || agoraModeRef.current !== 'idle') return;
     try {
-      const voiceChannel = voiceChannelName(roomId);
-      const numericUid = Math.floor(Math.random() * 1000000);
-      let token = null;
-      let targetAppId = "a5839042b3224b1a8d052b610c666579";
-      try {
-        const res = await axios.post(`${API_URL}/api/agora/token`, {
-          channelName: voiceChannel,
-          uid: numericUid
-        });
-        if (res.data?.appId) targetAppId = res.data.appId;
-        token = res.data?.token || null;
-      } catch (e) {}
-
-      const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
-      agoraVoiceClientRef.current = client;
-
-      client.on("user-published", async (remoteUser, mediaType) => {
-        await client.subscribe(remoteUser, mediaType);
-        if (mediaType === "audio") remoteUser.audioTrack?.play();
-        if (mediaType === "video") {
-          if (Number(remoteUser.uid) >= 2000000) {
-            androidScreenTrackRef.current = remoteUser.videoTrack;
-            setHasAndroidRemoteScreen(true);
-            setIsReceivingStream(true);
-            setActiveTab('screen_share');
-            tryPlayTrack(remoteUser.videoTrack, 'watch-android-screen-player', 8);
-            toast.success("Partner's Live Screen Connected! 📱🍿");
-          } else {
-            remoteUserRef.current = remoteUser;
-            setHasRemoteVideo(true);
-            const { remoteId } = getCameraDOMIds();
-            tryPlayTrack(remoteUser.videoTrack, remoteId, 5);
-          }
-        }
-      });
-
-      client.on("user-left", (remoteUser) => {
-        if (Number(remoteUser?.uid) >= 2000000) {
-          androidScreenTrackRef.current = null;
-          setHasAndroidRemoteScreen(false);
-          setIsReceivingStream(false);
-        } else {
-          remoteUserRef.current = null;
-          setHasRemoteVideo(false);
-        }
-      });
-
-      await client.join(targetAppId, voiceChannel, token, numericUid);
+      await ensureAgoraClient();
+      if (agoraModeRef.current === 'idle') {
+        agoraModeRef.current = 'passive';
+      }
     } catch (err) {
       console.warn("Passive Agora listener error:", err);
+      agoraModeRef.current = 'idle';
+      agoraVoiceClientRef.current = null;
+      agoraUidRef.current = null;
     }
   };
 
@@ -1087,17 +1206,27 @@ function WatchTogether({ user, roomId, socket }) {
       try {
         stopVoiceGate();
         if (localAudioTrackRef.current) {
+          await agoraVoiceClientRef.current?.unpublish([localAudioTrackRef.current]).catch(() => {});
           localAudioTrackRef.current.stop();
           localAudioTrackRef.current.close();
           localAudioTrackRef.current = null;
         }
         if (localVideoTrackRef.current) {
+          await agoraVoiceClientRef.current?.unpublish([localVideoTrackRef.current]).catch(() => {});
           localVideoTrackRef.current.stop();
           localVideoTrackRef.current.close();
           localVideoTrackRef.current = null;
         }
-        await agoraVoiceClientRef.current?.leave();
-        agoraVoiceClientRef.current = null;
+        // Keep passive client alive if receiving Android screen, otherwise leave cleanly
+        if (androidScreenTrackRef.current) {
+          agoraModeRef.current = 'passive';
+        } else {
+          await agoraVoiceClientRef.current?.leave();
+          agoraVoiceClientRef.current = null;
+          agoraUidRef.current = null;
+          agoraModeRef.current = 'idle';
+          setHasAndroidRemoteScreen(false);
+        }
       } catch (e) {
         console.warn("Agora leave exception:", e);
       }
@@ -1107,30 +1236,15 @@ function WatchTogether({ user, roomId, socket }) {
       setIsPartnerSpeaking(false);
       toast.success("Voice & Video Disconnected");
     } else {
+      const wasPassive = agoraModeRef.current === 'passive';
+      let joinedClient = null;
       try {
-        const voiceChannel = voiceChannelName(roomId);
-        const numericUid = Math.floor(Math.random() * 1000000);
-        let token = null;
-        let targetAppId = "a5839042b3224b1a8d052b610c666579";
-
-        try {
-          const res = await axios.post(`${API_URL}/api/agora/token`, {
-            channelName: voiceChannel,
-            uid: numericUid
-          });
-          if (res.data?.appId) targetAppId = res.data.appId;
-          token = res.data?.token || null;
-        } catch (tokenErr) {
-          console.warn("Agora token fetch warning, attempting direct join:", tokenErr);
-        }
-
-        const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
-        agoraVoiceClientRef.current = client;
-
-        const uid = numericUid;
+        const { client, uid } = await ensureAgoraClient();
+        joinedClient = client;
 
         // Real-time partner-speaking detection + automatic movie-volume ducking
         client.enableAudioVolumeIndicator();
+        client.off?.("volume-indicator");
         client.on("volume-indicator", (volumes) => {
           const partnerSpeaking = volumes.some(v => v.uid !== uid && v.level > 12);
           setIsPartnerSpeaking(partnerSpeaking);
@@ -1140,45 +1254,6 @@ function WatchTogether({ user, roomId, socket }) {
           }
         });
 
-        client.on("user-published", async (remoteUser, mediaType) => {
-          await client.subscribe(remoteUser, mediaType);
-          console.log("Remote user published in Watch Together:", remoteUser.uid, mediaType);
-
-          if (mediaType === "audio") {
-            remoteUser.audioTrack?.play();
-          }
-          if (mediaType === "video") {
-            if (Number(remoteUser.uid) >= 2000000) {
-              androidScreenTrackRef.current = remoteUser.videoTrack;
-              setHasAndroidRemoteScreen(true);
-              setIsReceivingStream(true);
-              setActiveTab('screen_share');
-              tryPlayTrack(remoteUser.videoTrack, 'watch-android-screen-player', 8);
-              toast.success("Partner's Live Screen Connected! 📱🍿");
-            } else {
-              remoteUserRef.current = remoteUser;
-              setHasRemoteVideo(true);
-              const { remoteId } = getCameraDOMIds(); // uses ref internally, always current
-              tryPlayTrack(remoteUser.videoTrack, remoteId, 5); // Problem 3 Fix: 5-attempt retry helper
-              toast.success("Partner Turned On Live Camera! 📹✨");
-            }
-          }
-        });
-
-        client.on('user-left', (remoteUser) => {
-          if (Number(remoteUser?.uid) >= 2000000) {
-            androidScreenTrackRef.current = null;
-            setHasAndroidRemoteScreen(false);
-            setIsReceivingStream(false);
-            return;
-          }
-          remoteUserRef.current = null;
-          setHasRemoteVideo(false);
-          setIsPartnerSpeaking(false);
-          toast("Partner disconnected voice/video.");
-        });
-
-        await client.join(targetAppId, voiceChannel, token, uid);
         let audioTrack = null;
         try {
           audioTrack = await AgoraRTC.createMicrophoneAudioTrack({
@@ -1195,11 +1270,27 @@ function WatchTogether({ user, roomId, socket }) {
         await client.publish([audioTrack]);
         setupVoiceGate(audioTrack);
 
+        agoraModeRef.current = 'voice';
         setIsVoiceConnected(true);
         setIsVoiceMicMuted(false);
         toast.success("Anti-Echo Live Voice Chat Active! 🛡️🎙️🍿");
       } catch (err) {
         console.error("Voice chat error:", err);
+        if (localAudioTrackRef.current) {
+          try {
+            localAudioTrackRef.current.stop();
+            localAudioTrackRef.current.close();
+          } catch (e) {}
+          localAudioTrackRef.current = null;
+        }
+        // BUG-04: Leave channel on failure so no ghost client remains
+        if (!wasPassive && joinedClient) {
+          try { await joinedClient.leave(); } catch (e) {}
+          agoraVoiceClientRef.current = null;
+          agoraUidRef.current = null;
+          agoraModeRef.current = 'idle';
+        }
+        setIsVoiceConnected(false);
         toast.error("Could not start Voice Chat. Check mic permission!");
       }
     }
@@ -1268,12 +1359,26 @@ function WatchTogether({ user, roomId, socket }) {
             }
           });
         } catch (e1) {
-          try {
-            stream = await navigator.mediaDevices.getDisplayMedia({
-              video: true
-            });
-          } catch (e2) {
-            console.warn("getDisplayMedia failed on mobile:", e2);
+          // BUG-07: User cancelled picker — do not open a second picker or mobile modal
+          if (e1?.name === 'NotAllowedError' || e1?.name === 'AbortError') {
+            toast('Screen share cancelled');
+            return;
+          }
+          // Fall back only for constraint/type issues
+          if (e1?.name === 'OverconstrainedError' || e1?.name === 'TypeError') {
+            try {
+              stream = await navigator.mediaDevices.getDisplayMedia({
+                video: true
+              });
+            } catch (e2) {
+              if (e2?.name === 'NotAllowedError' || e2?.name === 'AbortError') {
+                toast('Screen share cancelled');
+                return;
+              }
+              console.warn("getDisplayMedia failed:", e2);
+            }
+          } else {
+            console.warn("getDisplayMedia failed:", e1);
           }
         }
       }
@@ -1282,6 +1387,8 @@ function WatchTogether({ user, roomId, socket }) {
         if (Capacitor.isNativePlatform() && window.LoveVerseScreenShare?.start) {
           const voiceChannel = voiceChannelName(roomId);
           const screenUid = 2000000 + Math.floor(Math.random() * 900000);
+          ownScreenUidRef.current = screenUid;
+          isAndroidNativeShareRef.current = true;
           let screenToken = '';
           let targetAppId = "a5839042b3224b1a8d052b610c666579";
           try {
@@ -1301,6 +1408,8 @@ function WatchTogether({ user, roomId, socket }) {
         return;
       }
 
+      screenSourceTypeRef.current = 'display';
+      isAndroidNativeShareRef.current = false;
       mediaStreamRef.current = stream;
       setActiveTab('screen_share');
       setIsSharingScreen(true);
@@ -1313,13 +1422,17 @@ function WatchTogether({ user, roomId, socket }) {
         activePeerCallRef.current = peerRef.current.call(`loveverse_stream_${partnerId}`, stream);
       }
 
-      socket.emit("start_cinema_stream", {
+      socket?.emit("start_cinema_stream", {
         roomId,
         userName: user?.name || 'Partner',
         streamerPeerId: myPeerId
       });
 
-      toast.success("Virtual Cinema Active! Streaming Live to Partner! 🍿✨");
+      if (stream.getAudioTracks().length === 0) {
+        toast("Stream started without tab audio — tick 'Share tab audio' for sound! 🔇", { duration: 4500 });
+      } else {
+        toast.success("Virtual Cinema Active! Streaming Live to Partner! 🍿✨");
+      }
 
       stream.getVideoTracks()[0].onended = () => {
         stopScreenShareCinema();
@@ -1335,6 +1448,8 @@ function WatchTogether({ user, roomId, socket }) {
     if (!file) return;
     if (localMovieUrl) URL.revokeObjectURL(localMovieUrl);
     const objectUrl = URL.createObjectURL(file);
+    screenSourceTypeRef.current = 'file';
+    isAndroidNativeShareRef.current = false;
     setLocalMovieUrl(objectUrl);
     setActiveTab('screen_share');
     setIsSharingScreen(true);
@@ -1380,23 +1495,40 @@ function WatchTogether({ user, roomId, socket }) {
       mediaStreamRef.current.getTracks().forEach(track => track.stop());
       mediaStreamRef.current = null;
     }
+    if (screenVideoRef.current) {
+      screenVideoRef.current.srcObject = null;
+      screenVideoRef.current.removeAttribute('src');
+    }
     if (Capacitor.isNativePlatform() && window.LoveVerseScreenShare?.stop) {
       try { window.LoveVerseScreenShare.stop(); } catch (e) {}
     }
-    socket.emit("end_cinema_stream", { roomId });
+    ownScreenUidRef.current = null;
+    isAndroidNativeShareRef.current = false;
+    screenSourceTypeRef.current = null;
+    socket?.emit("end_cinema_stream", { roomId });
     setIsSharingScreen(false);
     setIsReceivingStream(false);
+    setHasAndroidRemoteScreen(false);
     setActiveTab('youtube');
     toast.success("Virtual Cinema Ended!");
   };
 
   useEffect(() => {
     const handleAndroidScreenReady = async (e) => {
-      if (!e?.detail?.granted) {
-        toast.error('Screen share permission was cancelled.');
+      const detail = e?.detail || {};
+      if (!detail.granted || detail.phase === 'error' || detail.phase === 'cancelled') {
+        ownScreenUidRef.current = null;
+        isAndroidNativeShareRef.current = false;
+        setIsSharingScreen(false);
+        toast.error(detail.phase === 'error' ? 'Android screen share failed to start.' : 'Screen share permission was cancelled.');
         return;
       }
-      if (e?.detail?.isNativeAgora) {
+      if (detail.isNativeAgora) {
+        if (detail.phase === 'starting') {
+          toast('Connecting Android live screen stream...', { duration: 2500 });
+          return;
+        }
+        // Only mark live & notify partner once ScreenShareService fires onJoinChannelSuccess (phase === 'live')
         setActiveTab('screen_share');
         setIsSharingScreen(true);
         setIsReceivingStream(false);

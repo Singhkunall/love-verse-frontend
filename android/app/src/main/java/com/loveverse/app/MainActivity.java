@@ -30,6 +30,7 @@ public class MainActivity extends BridgeActivity {
     private String pendingScreenChannel;
     private String pendingScreenToken;
     private int pendingScreenUid = 2000001;
+    private android.content.BroadcastReceiver screenShareStateReceiver;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -165,7 +166,40 @@ public class MainActivity extends BridgeActivity {
             });
         }
 
+        screenShareStateReceiver = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(android.content.Context context, Intent intent) {
+                if (intent == null) return;
+                boolean granted = intent.getBooleanExtra("granted", false);
+                String phase = intent.getStringExtra("phase");
+                int errorCode = intent.getIntExtra("errorCode", 0);
+                WebView wv = bridge != null ? bridge.getWebView() : null;
+                if (wv != null) {
+                    String safePhase = org.json.JSONObject.quote(phase != null ? phase : (granted ? "live" : "error"));
+                    wv.post(() -> wv.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('love_verse_android_screen_ready', { detail: { granted: " + granted + ", isNativeAgora: true, phase: " + safePhase + ", errorCode: " + errorCode + " } }));",
+                        null
+                    ));
+                }
+            }
+        };
+        ContextCompat.registerReceiver(
+            this,
+            screenShareStateReceiver,
+            new android.content.IntentFilter(ScreenShareService.ACTION_SCREEN_SHARE_STATE),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        );
+
         handleCallIntent(getIntent());
+    }
+
+    @Override
+    public void onDestroy() {
+        if (screenShareStateReceiver != null) {
+            try { unregisterReceiver(screenShareStateReceiver); } catch (Exception ignored) {}
+            screenShareStateReceiver = null;
+        }
+        super.onDestroy();
     }
 
     @Override
@@ -294,13 +328,13 @@ public class MainActivity extends BridgeActivity {
                 }
                 if (wv != null) {
                     wv.post(() -> wv.evaluateJavascript(
-                        "window.dispatchEvent(new CustomEvent('love_verse_android_screen_ready', { detail: { granted: true, isNativeAgora: true } }));",
+                        "window.dispatchEvent(new CustomEvent('love_verse_android_screen_ready', { detail: { granted: true, isNativeAgora: true, phase: 'starting' } }));",
                         null
                     ));
                 }
             } else if (wv != null) {
                 wv.post(() -> wv.evaluateJavascript(
-                    "window.dispatchEvent(new CustomEvent('love_verse_android_screen_ready', { detail: { granted: false, isNativeAgora: true } }));",
+                    "window.dispatchEvent(new CustomEvent('love_verse_android_screen_ready', { detail: { granted: false, isNativeAgora: true, phase: 'cancelled' } }));",
                     null
                 ));
             }

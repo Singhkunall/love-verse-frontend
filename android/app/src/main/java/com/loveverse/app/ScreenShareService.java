@@ -21,8 +21,18 @@ public class ScreenShareService extends Service {
     private static final String TAG = "LoveVerseScreenShare";
     private static final String CHANNEL_ID = "love_verse_screen_share";
     private static final int NOTIFICATION_ID = 4201;
+    public static final String ACTION_SCREEN_SHARE_STATE = "com.loveverse.app.SCREEN_SHARE_STATE";
 
     private RtcEngine mRtcEngine;
+
+    private void emitState(boolean granted, String phase, int errorCode) {
+        Intent stateIntent = new Intent(ACTION_SCREEN_SHARE_STATE);
+        stateIntent.setPackage(getPackageName());
+        stateIntent.putExtra("granted", granted);
+        stateIntent.putExtra("phase", phase);
+        stateIntent.putExtra("errorCode", errorCode);
+        sendBroadcast(stateIntent);
+    }
 
     @Override
     public void onCreate() {
@@ -62,6 +72,7 @@ public class ScreenShareService extends Service {
             }
         } catch (SecurityException | IllegalStateException e) {
             Log.e(TAG, "Unable to start mediaProjection foreground service", e);
+            emitState(false, "error", -1);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -91,17 +102,18 @@ public class ScreenShareService extends Service {
                 @Override
                 public void onJoinChannelSuccess(String channel, int joinedUid, int elapsed) {
                     Log.i(TAG, "Screen share joined channel: " + channel + " uid=" + joinedUid);
+                    emitState(true, "live", 0);
                 }
 
                 @Override
                 public void onError(int err) {
                     Log.e(TAG, "Agora screen share error: " + err);
+                    emitState(false, "error", err);
                 }
             };
 
             mRtcEngine = RtcEngine.create(config);
-            mRtcEngine.setChannelProfile(Constants.CHANNEL_PROFILE_LIVE_BROADCASTING);
-            mRtcEngine.setClientRole(Constants.CLIENT_ROLE_BROADCASTER);
+            mRtcEngine.setChannelProfile(Constants.CHANNEL_PROFILE_COMMUNICATION);
             mRtcEngine.enableVideo();
 
             ScreenCaptureParameters scp = new ScreenCaptureParameters();
@@ -120,12 +132,12 @@ public class ScreenShareService extends Service {
             options.publishScreenCaptureAudio = true;
             options.autoSubscribeAudio = false;
             options.autoSubscribeVideo = false;
-            options.clientRoleType = Constants.CLIENT_ROLE_BROADCASTER;
 
             String safeToken = (token != null && !token.isEmpty()) ? token : null;
             mRtcEngine.joinChannel(safeToken, channelName, uid, options);
         } catch (Throwable t) {
             Log.e(TAG, "Failed to start Agora screen capture", t);
+            emitState(false, "error", -2);
         }
     }
 
