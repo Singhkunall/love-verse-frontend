@@ -339,7 +339,7 @@ export default function Ludo({ user, roomId, socket, onBack }) {
   const blueHomeCount = tokens.blue.filter((t) => t.done).length;
 
   return (
-    <div className="flex flex-col items-center gap-4 pb-20 px-2 sm:px-4 animate-in fade-in duration-500">
+    <div className="flex flex-col items-center gap-4 pb-28 px-2 sm:px-4 animate-in fade-in duration-500">
       {winner && <Confetti recycle={false} numberOfPieces={300} />}
 
       {/* Header */}

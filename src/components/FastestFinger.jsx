@@ -135,7 +135,9 @@ function FastestFinger({ user, roomId, socket, onBack }) {
           <div className="text-center text-white space-y-6">
             <div className="space-y-1">
               <p className="text-xs font-black uppercase tracking-[0.3em] opacity-60">Your Time</p>
-              <h2 className="text-6xl font-black">{reactionTime} ms</h2>
+              <h2 className="text-5xl sm:text-6xl font-black">
+                {typeof reactionTime === 'number' ? `${reactionTime} ms` : reactionTime}
+              </h2>
             </div>
             
             <div className="flex gap-10 items-center justify-center border-t border-white/10 pt-6">

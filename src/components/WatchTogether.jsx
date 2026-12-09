@@ -1836,7 +1836,7 @@ function WatchTogether({ user, roomId, socket }) {
       {/* 3. PROMINENT VIDEO PLAYER & SEARCH */}
       <div className="space-y-3">
         {/* URL INPUT FOR YOUTUBE AND DIRECT MOVIE TABS */}
-        {activeTab !== 'ott_guide' && activeTab !== 'screen_share' && (
+        {activeTab !== 'ott_guide' && activeTab !== 'screen_share' && activeTab !== 'reels' && (
           <form onSubmit={handleLoadVideo} className={`${glassStyle} p-2.5 flex gap-2`}>
             <div className="flex-1 flex items-center gap-2 bg-gray-50 rounded-2xl px-3 py-2 border border-gray-100">
               <LinkIcon size={16} className="text-rose-400 shrink-0" />
