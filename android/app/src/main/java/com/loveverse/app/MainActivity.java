@@ -75,14 +75,23 @@ public class MainActivity extends BridgeActivity {
 
                 @android.webkit.JavascriptInterface
                 public void syncWidgetWithBattery(String userId, String partnerName, String photoUrl, String daysTogether, String mood, int batteryLevel) {
-                    android.content.SharedPreferences prefs = getSharedPreferences("LoveVerseWidgetPrefs", MODE_PRIVATE);
-                    prefs.edit().putString("user_id", userId).apply();
-                    LoveVerseWidgetProvider.saveAndRefreshWidget(MainActivity.this, partnerName, photoUrl, daysTogether, mood, "Just now", batteryLevel);
+                    runOnUiThread(() -> {
+                        if (!isTrustedBridgeCaller()) return;
+                        android.content.SharedPreferences prefs = getSharedPreferences("LoveVerseWidgetPrefs", MODE_PRIVATE);
+                        prefs.edit().putString("user_id", userId).apply();
+                        LoveVerseWidgetProvider.saveAndRefreshWidget(MainActivity.this, partnerName, photoUrl, daysTogether, mood, "Just now", batteryLevel);
+                    });
                 }
 
                 @android.webkit.JavascriptInterface
                 public int getBatteryLevel() {
                     try {
+                        java.util.concurrent.FutureTask<Boolean> trustCheck =
+                            new java.util.concurrent.FutureTask<>(MainActivity.this::isTrustedBridgeCaller);
+                        runOnUiThread(trustCheck);
+                        if (!Boolean.TRUE.equals(trustCheck.get(500, java.util.concurrent.TimeUnit.MILLISECONDS))) {
+                            return -1;
+                        }
                         android.os.BatteryManager bm = (android.os.BatteryManager) getSystemService(BATTERY_SERVICE);
                         if (bm != null) {
                             return bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
@@ -145,7 +154,10 @@ public class MainActivity extends BridgeActivity {
 
                 @android.webkit.JavascriptInterface
                 public void stop() {
-                    runOnUiThread(() -> stopService(new Intent(MainActivity.this, ScreenShareService.class)));
+                    runOnUiThread(() -> {
+                        if (!isTrustedBridgeCaller()) return;
+                        stopService(new Intent(MainActivity.this, ScreenShareService.class));
+                    });
                 }
             }, "LoveVerseScreenShare");
 
