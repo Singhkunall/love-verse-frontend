@@ -25,3 +25,4 @@ dist-ssr
 *.sw?
 *.apk
 !public/LoveVerse.apk
+coverage/
