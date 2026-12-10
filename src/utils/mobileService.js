@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { ScreenOrientation } from '@capacitor/screen-orientation';
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import { getStoredUserRaw } from './config';
 
 class MobileService {
   constructor() {
@@ -81,7 +82,7 @@ class MobileService {
     let targetUserId = userId;
     if (!targetUserId || targetUserId === 'guest') {
       try {
-        const u = JSON.parse(localStorage.getItem('user') || '{}');
+        const u = JSON.parse(getStoredUserRaw() || '{}');
         targetUserId = u._id || u.id;
       } catch (e) {}
     }
