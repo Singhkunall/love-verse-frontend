@@ -35,7 +35,7 @@ const PRESET_VIDEOS = [
 const QUICK_EMOJIS = ['❤️', '🍿', '😂', '😱', '🔥', '💖'];
 
 // Helper to extract clean 11-character YouTube Video ID
-const getYouTubeVideoId = (rawUrl) => {
+export const getYouTubeVideoId = (rawUrl) => {
   if (!rawUrl) return 'jfKfPfyJRdk';
   const cleaned = rawUrl.trim();
   const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|shorts\/|watch\?v=|\&v=)([^#\&\?]*).*/;
@@ -48,7 +48,20 @@ const getYouTubeVideoId = (rawUrl) => {
 };
 
 // Single source of truth for the voice/video Agora channel name
-const voiceChannelName = (rId) => `watch_voice_${rId}`;
+export const voiceChannelName = (rId) => `watch_voice_${rId}`;
+
+// Pure helpers for remote-sync echo guard and Agora UID classification
+export const shouldSuppressRemoteSync = (isRemoteSync, remoteSyncUntil, now = Date.now()) =>
+  Boolean(isRemoteSync) || now < Number(remoteSyncUntil || 0);
+
+export const isAndroidScreenUid = (uid) => Number(uid) >= 2000000;
+
+export const isCameraVoiceUid = (uid) => {
+  const n = Number(uid);
+  return Number.isFinite(n) && n >= 0 && n < 1000000;
+};
+
+export const generateAndroidScreenUid = () => 2000000 + Math.floor(Math.random() * 900000);
 
 function WatchTogether({ user, roomId, socket }) {
   const [activeTab, setActiveTab] = useState('youtube'); // 'youtube' | 'screen_share' | 'direct' | 'ott_guide'
@@ -783,7 +796,7 @@ function WatchTogether({ user, roomId, socket }) {
       }
       if (!data) return;
 
-      const isSyncSuppressed = isRemoteSyncRef.current || Date.now() < remoteSyncUntilRef.current;
+      const isSyncSuppressed = shouldSuppressRemoteSync(isRemoteSyncRef.current, remoteSyncUntilRef.current);
 
       if (data.event === 'infoDelivery' && data.info) {
         if (typeof data.info.currentTime === 'number') {
@@ -1182,7 +1195,7 @@ function WatchTogether({ user, roomId, socket }) {
 
     client.on("user-published", async (remoteUser, mediaType) => {
       const rUid = Number(remoteUser.uid);
-      const isScreenUid = rUid >= 2000000;
+      const isScreenUid = isAndroidScreenUid(rUid);
 
       // BUG-02: Never subscribe to our own Android screen stream
       if (isScreenUid && (isSharingScreenRef.current || (ownScreenUidRef.current && rUid === Number(ownScreenUidRef.current)))) {
@@ -1482,7 +1495,7 @@ function WatchTogether({ user, roomId, socket }) {
       if (!stream) {
         if (Capacitor.isNativePlatform() && window.LoveVerseScreenShare?.start) {
           const voiceChannel = voiceChannelName(roomId);
-          const screenUid = 2000000 + Math.floor(Math.random() * 900000);
+          const screenUid = generateAndroidScreenUid();
           ownScreenUidRef.current = screenUid;
           isAndroidNativeShareRef.current = true;
           let screenToken = '';
