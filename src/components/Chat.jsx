@@ -636,12 +636,20 @@ function Chat({
   const uploadAndSendVoiceNote = async (blob) => {
     setSendingVoice(true);
     try {
-      const formData = new FormData();
-      formData.append('voice', blob, 'voicenote.webm');
-      formData.append('sender', userId);
-      formData.append('senderName', user.name);
+      const base64Audio = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Failed to read voice note'));
+        reader.readAsDataURL(blob);
+      });
 
-      const res = await axios.post(`${API_URL}/api/voice-notes/upload`, formData);
+      const res = await axios.post(`${API_URL}/api/voice-notes/upload`, {
+        roomId,
+        senderId: userId,
+        senderName: user.name,
+        audio: base64Audio,
+        duration: recordingTime,
+      });
       const voiceUrl = res.data.audioUrl;
 
       const messageData = {
